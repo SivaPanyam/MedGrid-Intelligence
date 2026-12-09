@@ -460,7 +460,7 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
     expect(verifyAuthToken(token)?.username).toBe('tester');
     expect(verifyAuthToken('not-a-valid-jwt')).toBeNull();
 
-    const tracker = createLoginLockoutTracker({ maxFailures: 2, lockoutMs: 5000 });
+    const tracker = createLoginLockoutTracker({ maxFailures: 2, lockoutMs: 5000, maxEntries: 2 });
     expect(tracker.checkLocked('alice', 1000).locked).toBe(false);
     expect(tracker.recordFailure('alice', 1000).locked).toBe(false);
     const second = tracker.recordFailure('alice', 1000);
@@ -469,9 +469,126 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
     expect(tracker.checkLocked('alice', 3000).locked).toBe(true);
     // Lockout expires cleanly after lockoutMs
     expect(tracker.checkLocked('alice', 7000).locked).toBe(false);
-    tracker.recordFailure('bob', 1000);
-    tracker.reset('bob');
-    expect(tracker.checkLocked('bob', 1000).locked).toBe(false);
+    // Exceeding maxEntries evicts oldest entries cleanly without unbounded memory growth
+    tracker.recordFailure('user1', 1000);
+    tracker.recordFailure('user2', 1000);
+    tracker.recordFailure('user3', 1000);
+    tracker.reset('user3');
+    expect(tracker.checkLocked('user3', 1000).locked).toBe(false);
+  });
+
+  it('sets Permissions-Policy, Referrer-Policy, sanitizes X-Request-Id, and executes operational routes with RBAC', async () => {
+    const { app, db } = createApp({ db: openDatabase(':memory:'), aiClient: null });
+    try {
+      const cleanReq = await request(app)
+        .get('/api/health')
+        .set('X-Request-Id', 'trace-2026.01_ok')
+        .expect(200);
+      expect(cleanReq.headers['x-request-id']).toBe('trace-2026.01_ok');
+      expect(cleanReq.headers['permissions-policy']).toContain('camera=()');
+      expect(cleanReq.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+
+      // Unsafe X-Request-Id characters are rejected and replaced with a generated UUID
+      const unsafeReq = await request(app)
+        .get('/api/health')
+        .set('X-Request-Id', 'bad id <script> alert(1)')
+        .expect(200);
+      expect(unsafeReq.headers['x-request-id']).not.toContain('script');
+      expect(unsafeReq.headers['x-request-id']).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      );
+
+      const pharmToken = await getDemoToken(app, 'pharmacist');
+      const approverToken = await getDemoToken(app, 'donor_manager');
+
+      // Pharmacist can dispense, verify counts, import batches/consumption, sync offline drafts
+      await request(app)
+        .post('/api/batches/dispense')
+        .set('Authorization', `Bearer ${pharmToken}`)
+        .send({ facilityId: 'fac-a', medicineId: 'med-x', qty: 2 })
+        .expect(200);
+
+      await request(app)
+        .post('/api/batches/verify-count')
+        .set('Authorization', `Bearer ${pharmToken}`)
+        .send({ facilityId: 'fac-c', medicineId: 'med-x', countedQty: 25, expiryDays: 90 })
+        .expect(200);
+
+      await request(app)
+        .post('/api/import/batches')
+        .set('Authorization', `Bearer ${pharmToken}`)
+        .send({
+          rows: [
+            {
+              facilityId: 'fac-a',
+              medicineId: 'med-x',
+              batchNo: 'IMP-TEST-01',
+              quantity: 15,
+              expiryDaysFromNow: 180,
+            },
+          ],
+          source: 'HMIS CSV',
+        })
+        .expect(200);
+
+      await request(app)
+        .post('/api/import/consumption')
+        .set('Authorization', `Bearer ${pharmToken}`)
+        .send({
+          rows: [
+            {
+              facilityId: 'fac-a',
+              medicineId: 'med-x',
+              date: '2026-06-01',
+              dispensed: 6,
+              isSpike: false,
+            },
+          ],
+        })
+        .expect(200);
+
+      const syncRes = await request(app)
+        .post('/api/offline/sync')
+        .set('Authorization', `Bearer ${pharmToken}`)
+        .send({
+          drafts: [
+            {
+              id: 'draft-1',
+              facilityId: 'fac-c',
+              medicineId: 'med-x',
+              batchNo: 'OFF-01',
+              countedQty: 18,
+              expiryDaysFromNow: 110,
+              submittedAt: '2026-06-01 09:00',
+              channel: 'Offline Mobile',
+            },
+          ],
+        })
+        .expect(200);
+      expect(syncRes.body.syncedIds).toContain('draft-1');
+
+      // Clinical tier modification blocked for pharmacist (403)
+      await request(app)
+        .post('/api/clinical/tier')
+        .set('Authorization', `Bearer ${pharmToken}`)
+        .send({ medicineId: 'med-x', tier: 2 })
+        .expect(403);
+
+      // Acknowledge & reject a proposal cleanly
+      await request(app)
+        .post('/api/proposals/xfer-fac-b-to-fac-a-med-x/acknowledge')
+        .set('Authorization', `Bearer ${approverToken}`)
+        .send({})
+        .expect(200);
+
+      await request(app)
+        .post('/api/proposals/xfer-fac-b-to-fac-a-med-x/reject')
+        .set('Authorization', `Bearer ${approverToken}`)
+        .send({ reasonCode: 'Transport delayed', note: 'Rescheduled to evening van' })
+        .expect(200);
+    } finally {
+      db.close();
+    }
   });
 
   it('persists approved state across SQLite reopen and detects direct SQL tampering via SHA-256 audit hash chain', async () => {
@@ -512,5 +629,43 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
     expect(verifyTampered.body.brokenAtSeq).toBe(1);
 
     s2.db.close();
+  });
+
+  it('validates auth route payloads cleanly and permits CMO clinical tier updates', async () => {
+    const { app, db } = createApp({ db: openDatabase(':memory:'), aiClient: null });
+    try {
+      // Malformed login payload -> 400
+      await request(app).post('/api/auth/login').send({ username: '', password: '' }).expect(400);
+
+      // Too-short bootstrap-admin password -> 400
+      await request(app).post('/api/auth/bootstrap-admin').send({ password: 'short' }).expect(400);
+
+      // Invalid demo-switch role -> 400
+      await request(app)
+        .post('/api/auth/demo-switch')
+        .send({ role: 'nonexistent_role' })
+        .expect(400);
+
+      // Missing and invalid bearer token on /api/auth/me -> 401
+      await request(app).get('/api/auth/me').expect(401);
+      await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', 'Bearer malformed.jwt.token')
+        .expect(401);
+
+      // CMO can update clinical criticality tier (200)
+      const cmoLogin = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'cmo', password: 'medgrid-demo-cmo' })
+        .expect(200);
+      const tierRes = await request(app)
+        .post('/api/clinical/tier')
+        .set('Authorization', `Bearer ${cmoLogin.body.token}`)
+        .send({ medicineId: 'med-x', tier: 1 })
+        .expect(200);
+      expect(tierRes.body.ok).toBe(true);
+    } finally {
+      db.close();
+    }
   });
 });

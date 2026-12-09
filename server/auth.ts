@@ -199,12 +199,28 @@ export interface LoginLockoutTracker {
 export function createLoginLockoutTracker(options?: {
   maxFailures?: number;
   lockoutMs?: number;
+  maxEntries?: number;
 }): LoginLockoutTracker {
   const maxFailures = options?.maxFailures ?? 5;
   const lockoutMs = options?.lockoutMs ?? 5 * 60 * 1000;
+  const maxEntries = options?.maxEntries ?? 10_000;
   const state = new Map<string, { failures: number; lockedUntil: number }>();
 
-  const normalize = (u: string) => u.trim().toLowerCase();
+  const normalize = (u: string) => u.trim().toLowerCase().slice(0, 128);
+
+  const pruneIfOversized = (nowMs: number) => {
+    if (state.size < maxEntries) return;
+    for (const [k, v] of state.entries()) {
+      if (v.lockedUntil > 0 && v.lockedUntil <= nowMs) {
+        state.delete(k);
+      }
+    }
+    while (state.size >= maxEntries) {
+      const oldestKey = state.keys().next().value;
+      if (oldestKey === undefined) break;
+      state.delete(oldestKey);
+    }
+  };
 
   return {
     checkLocked(username: string, nowMs = Date.now()) {
@@ -225,6 +241,7 @@ export function createLoginLockoutTracker(options?: {
 
     recordFailure(username: string, nowMs = Date.now()) {
       const key = normalize(username);
+      pruneIfOversized(nowMs);
       const existing = state.get(key);
       const nextFailures = (existing?.failures ?? 0) + 1;
       if (nextFailures >= maxFailures) {

@@ -345,13 +345,27 @@ export function DistrictRoiView({
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                    <th className="px-4 py-3 font-medium">Facility</th>
-                    <th className="px-3 py-3 font-medium">Connectivity</th>
-                    <th className="px-3 py-3 font-medium text-right">Critical Items</th>
-                    <th className="px-3 py-3 font-medium text-right">Verify Tasks</th>
-                    <th className="px-3 py-3 font-medium text-right">Avg Data Confidence</th>
-                    <th className="px-3 py-3 font-medium text-right">Expiry Risk Value</th>
-                    <th className="px-4 py-3 font-medium text-right">Donor Credits</th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Facility
+                    </th>
+                    <th scope="col" className="px-3 py-3 font-medium">
+                      Connectivity
+                    </th>
+                    <th scope="col" className="px-3 py-3 font-medium text-right">
+                      Critical Items
+                    </th>
+                    <th scope="col" className="px-3 py-3 font-medium text-right">
+                      Verify Tasks
+                    </th>
+                    <th scope="col" className="px-3 py-3 font-medium text-right">
+                      Avg Data Confidence
+                    </th>
+                    <th scope="col" className="px-3 py-3 font-medium text-right">
+                      Expiry Risk Value
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium text-right">
+                      Donor Credits
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -404,10 +418,18 @@ export function DistrictRoiView({
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                    <th className="px-4 py-3 font-medium">Pilot KPI</th>
-                    <th className="px-4 py-3 font-medium">Target Threshold</th>
-                    <th className="px-4 py-3 font-medium">Live Network / Session Metric</th>
-                    <th className="px-4 py-3 font-medium text-right">Status</th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Pilot KPI
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Target Threshold
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium">
+                      Live Network / Session Metric
+                    </th>
+                    <th scope="col" className="px-4 py-3 font-medium text-right">
+                      Status
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">

@@ -112,15 +112,33 @@ export function ExpiryTransfersView({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                <th className="px-4 py-3 font-medium">Facility &amp; Batch</th>
-                <th className="px-4 py-3 font-medium">Medicine</th>
-                <th className="px-3 py-3 font-medium text-right">Expires In</th>
-                <th className="px-3 py-3 font-medium text-right">On Hand</th>
-                <th className="px-3 py-3 font-medium text-right">Consumable</th>
-                <th className="px-3 py-3 font-medium text-right">At Risk</th>
-                <th className="px-3 py-3 font-medium text-right">Value at Risk</th>
-                <th className="px-4 py-3 font-medium">FEFO Action Ladder</th>
-                <th className="px-4 py-3 font-medium text-right">Execute Step</th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Facility &amp; Batch
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  Medicine
+                </th>
+                <th scope="col" className="px-3 py-3 font-medium text-right">
+                  Expires In
+                </th>
+                <th scope="col" className="px-3 py-3 font-medium text-right">
+                  On Hand
+                </th>
+                <th scope="col" className="px-3 py-3 font-medium text-right">
+                  Consumable
+                </th>
+                <th scope="col" className="px-3 py-3 font-medium text-right">
+                  At Risk
+                </th>
+                <th scope="col" className="px-3 py-3 font-medium text-right">
+                  Value at Risk
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium">
+                  FEFO Action Ladder
+                </th>
+                <th scope="col" className="px-4 py-3 font-medium text-right">
+                  Execute Step
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">

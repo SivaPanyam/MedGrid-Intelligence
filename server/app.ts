@@ -4,7 +4,6 @@ import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
-import { z } from 'zod';
 import {
   type AiGeneratorClient,
   createAiService,
@@ -16,26 +15,13 @@ import {
   assertJwtSecretReady,
   authenticateRequest,
   createLoginLockoutTracker,
-  hashPassword,
   isDemoSwitchEnabled,
-  isRoleBlockedFromDemoSwitch,
-  signAuthToken,
-  verifyPassword,
 } from './auth';
-import {
-  appendAuditLog,
-  findUserByRole,
-  findUserByUsername,
-  getKvJson,
-  openDatabase,
-  pruneExpiredRevokedTokens,
-  revokeToken,
-  setKvJson,
-} from './db/database';
+import { openDatabase, pruneExpiredRevokedTokens } from './db/database';
 import { seedDatabase } from './db/seed';
 import { createAiRouter } from './routes/aiRoutes';
+import { createAuthRouter } from './routes/authRoutes';
 import { createOpsRouter } from './routes/opsRoutes';
-import { DemoSwitchSchema, LoginSchema } from './routes/schemas';
 
 export interface CreateAppOptions {
   db?: Database.Database;
@@ -44,13 +30,12 @@ export interface CreateAppOptions {
   aiRateLimitMax?: number;
   authRateLimitMax?: number;
   loginRateLimitMax?: number;
+  apiRateLimitMax?: number;
   lockoutMaxFailures?: number;
   lockoutMs?: number;
 }
 
-const BootstrapAdminSchema = z.object({
-  password: z.string().min(12, 'Admin password must be at least 12 characters.').max(128),
-});
+const SAFE_REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 
 function buildAllowedOrigins(): Set<string> {
   const origins = new Set<string>();
@@ -99,22 +84,25 @@ export function createApp(options: CreateAppOptions = {}): {
 
   const app = express();
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
   app.locals.db = db;
 
   const isProd = process.env.NODE_ENV === 'production';
   const allowIframePreview = !isProd || process.env.ALLOW_IFRAME_PREVIEW === 'true';
 
-  // Production-grade CSP and frameguard:
-  // - Blocks inline <style> elements (style-src-elem allows only 'self' + Google Fonts)
-  // - Permits style attributes only for chart/animation layout positioning (style-src-attr)
+  // Production-grade CSP, frameguard, HSTS, and Referrer-Policy:
   app.use(
     helmet({
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
           scriptSrc: isProd ? ["'self'"] : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-          styleSrc: ["'self'", 'https://fonts.googleapis.com'],
-          styleSrcElem: ["'self'", 'https://fonts.googleapis.com'],
+          styleSrc: isProd
+            ? ["'self'", 'https://fonts.googleapis.com']
+            : ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          styleSrcElem: isProd
+            ? ["'self'", 'https://fonts.googleapis.com']
+            : ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           styleSrcAttr: ["'unsafe-inline'"],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:'],
@@ -128,9 +116,19 @@ export function createApp(options: CreateAppOptions = {}): {
         },
       },
       frameguard: allowIframePreview ? false : { action: 'sameorigin' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
       crossOriginEmbedderPolicy: false,
     })
   );
+
+  // Restrict sensitive browser hardware/sensor features via Permissions-Policy
+  app.use((_req, res, next) => {
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()'
+    );
+    next();
+  });
 
   // Explicit CORS allow-list (zero wildcard '*' or '*.run.app' matching)
   const allowedOrigins = buildAllowedOrigins();
@@ -151,12 +149,11 @@ export function createApp(options: CreateAppOptions = {}): {
 
   app.use(express.json({ limit: '256kb' }));
 
-  // Attach request ID to every API call
+  // Attach sanitized request ID to every API call (rejects unsafe header characters)
   app.use((req, res, next) => {
+    const rawId = req.headers['x-request-id'];
     const reqId =
-      typeof req.headers['x-request-id'] === 'string'
-        ? req.headers['x-request-id'].slice(0, 64)
-        : crypto.randomUUID();
+      typeof rawId === 'string' && SAFE_REQUEST_ID_RE.test(rawId) ? rawId : crypto.randomUUID();
     res.setHeader('X-Request-Id', reqId);
     res.locals.requestId = reqId;
     next();
@@ -194,13 +191,22 @@ export function createApp(options: CreateAppOptions = {}): {
     message: { error: 'Too many login attempts. Please wait one minute before retrying.' },
   });
 
-  // General auth endpoints limiter (demo-switch, bootstrap, logout, refresh)
+  // General auth endpoints limiter (demo-switch, logout, refresh)
   const authLimiter = rateLimit({
     windowMs: 60 * 1000,
     max: options.authRateLimitMax ?? 30,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many authentication requests. Please retry shortly.' },
+  });
+
+  // General API rate limiter across operational read/write routes
+  const apiLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: options.apiRateLimitMax ?? 240,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'API rate limit exceeded. Please retry shortly.' },
   });
 
   // Per-user AI rate limiter (runs AFTER authenticateRequest)
@@ -234,208 +240,16 @@ export function createApp(options: CreateAppOptions = {}): {
     next();
   };
 
-  // Auth routes
-  app.post('/api/auth/login', loginLimiter, (req, res) => {
-    const parsed = LoginSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Username and password are required.' });
-      return;
-    }
-
-    const username = parsed.data.username.trim();
-    const lockState = loginLockout.checkLocked(username);
-    if (lockState.locked) {
-      res.setHeader('Retry-After', String(lockState.retryAfterSec));
-      res.status(429).json({
-        error: `Account temporarily locked after repeated failed login attempts. Try again in ${lockState.retryAfterSec}s.`,
-        retryAfterSec: lockState.retryAfterSec,
-      });
-      return;
-    }
-
-    const user = findUserByUsername(db, username);
-    if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
-      const failure = loginLockout.recordFailure(username);
-      if (failure.locked) {
-        appendAuditLog(db, {
-          id: `aud-lock-${crypto.randomUUID()}`,
-          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-          actor: username,
-          role: user?.role ?? 'unknown',
-          action: 'AUTH_ACCOUNT_LOCKED',
-          entityRef: username,
-          detail: `Account temporarily locked for ${failure.retryAfterSec}s after ${failure.failures} consecutive failed login attempts.`,
-        });
-        res.setHeader('Retry-After', String(failure.retryAfterSec));
-        res.status(429).json({
-          error: `Account temporarily locked after ${failure.failures} failed attempts. Try again in ${failure.retryAfterSec}s.`,
-          retryAfterSec: failure.retryAfterSec,
-        });
-        return;
-      }
-      res.status(401).json({ error: 'Invalid username or password.' });
-      return;
-    }
-
-    loginLockout.reset(username);
-    const profile = {
-      id: user.id,
-      username: user.username,
-      displayName: user.displayName,
-      role: user.role,
-      facilityId: user.facilityId,
-    };
-    const token = signAuthToken(profile);
-    res.json({ token, user: profile });
-  });
-
-  // Revoke active JWT immediately on logout
-  app.post(
-    '/api/auth/logout',
-    authLimiter,
-    authenticateRequest,
-    (req: AuthenticatedRequest, res) => {
-      if (req.authJti) {
-        const expiresAt = req.authExp ?? Math.floor(Date.now() / 1000) + 7200;
-        revokeToken(db, req.authJti, expiresAt);
-        appendAuditLog(db, {
-          id: `aud-logout-${crypto.randomUUID()}`,
-          timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-          actor: req.user!.displayName,
-          role: req.user!.role,
-          action: 'AUTH_LOGOUT',
-          entityRef: req.user!.username,
-          detail: `Session token revoked on sign-out for '${req.user!.username}'.`,
-        });
-      }
-      res.json({ ok: true, revoked: true });
-    }
+  app.use(
+    '/api/auth',
+    createAuthRouter({
+      db,
+      loginLockout,
+      loginLimiter,
+      authLimiter,
+      sharedSecretCheck,
+    })
   );
-
-  // Rotate active JWT (revokes previous jti and issues a fresh short-lived token)
-  app.post(
-    '/api/auth/refresh',
-    authLimiter,
-    authenticateRequest,
-    (req: AuthenticatedRequest, res) => {
-      if (req.authJti) {
-        const expiresAt = req.authExp ?? Math.floor(Date.now() / 1000) + 7200;
-        revokeToken(db, req.authJti, expiresAt);
-      }
-      const token = signAuthToken(req.user!);
-      res.json({ token, user: req.user });
-    }
-  );
-
-  // One-time first-run admin claim route when ADMIN_PASSWORD env var is not configured
-  app.post('/api/auth/bootstrap-admin', authLimiter, (req, res) => {
-    if (process.env.ADMIN_PASSWORD?.trim()) {
-      res.status(403).json({ error: 'Admin password is managed by environment configuration.' });
-      return;
-    }
-    const claimed = getKvJson<boolean>(db, 'admin_claimed', false);
-    if (claimed) {
-      res.status(409).json({ error: 'Initial admin credentials have already been claimed.' });
-      return;
-    }
-    const parsed = BootstrapAdminSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        error: 'Admin password must be between 12 and 128 characters.',
-        details: parsed.error.flatten().fieldErrors,
-      });
-      return;
-    }
-
-    const admin = findUserByUsername(db, 'admin');
-    if (!admin) {
-      res.status(404).json({ error: 'Admin account not initialized.' });
-      return;
-    }
-
-    const tx = db.transaction(() => {
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
-        hashPassword(parsed.data.password),
-        admin.id
-      );
-      setKvJson(db, 'admin_claimed', true);
-      appendAuditLog(db, {
-        id: `aud-boot-${crypto.randomUUID()}`,
-        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-        actor: admin.displayName,
-        role: 'admin',
-        action: 'ADMIN_BOOTSTRAP_CLAIMED',
-        entityRef: 'usr-admin',
-        detail: 'First-run admin password claimed and bootstrap endpoint permanently locked.',
-      });
-    });
-    tx();
-
-    const profile = {
-      id: admin.id,
-      username: admin.username,
-      displayName: admin.displayName,
-      role: admin.role,
-      facilityId: admin.facilityId,
-    };
-    const token = signAuthToken(profile);
-    res.status(201).json({ token, user: profile });
-  });
-
-  // Hardened demo role switcher:
-  // - Disabled by default in production (requires explicit DEMO_MODE=true opt-in)
-  // - Blocks privileged roles ('admin', 'cmo') unconditionally
-  // - Protected by DEMO_SHARED_SECRET when configured
-  // - Audit-logs every role switch with crypto.randomUUID()
-  app.post('/api/auth/demo-switch', authLimiter, sharedSecretCheck, (req, res) => {
-    if (!isDemoSwitchEnabled()) {
-      res.status(403).json({
-        error:
-          'Demo role switching is disabled. Set DEMO_MODE=true explicitly or sign in via /api/auth/login.',
-      });
-      return;
-    }
-    const parsed = DemoSwitchSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid demo role requested.' });
-      return;
-    }
-    if (isRoleBlockedFromDemoSwitch(parsed.data.role)) {
-      res.status(403).json({
-        error: `Role '${parsed.data.role}' is a privileged role and cannot be assumed via demo-switch. Please authenticate via /api/auth/login.`,
-      });
-      return;
-    }
-    const user = findUserByRole(db, parsed.data.role);
-    if (!user) {
-      res.status(404).json({ error: `No demo user found for role '${parsed.data.role}'.` });
-      return;
-    }
-
-    appendAuditLog(db, {
-      id: `aud-demo-${crypto.randomUUID()}`,
-      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-      actor: user.displayName,
-      role: user.role,
-      action: 'DEMO_ROLE_SWITCH',
-      entityRef: user.username,
-      detail: `Demo session switched to '${user.role}' (${user.displayName}) via /api/auth/demo-switch.`,
-    });
-
-    const profile = {
-      id: user.id,
-      username: user.username,
-      displayName: user.displayName,
-      role: user.role,
-      facilityId: user.facilityId,
-    };
-    const token = signAuthToken(profile);
-    res.json({ token, user: profile });
-  });
-
-  app.get('/api/auth/me', authenticateRequest, (req: AuthenticatedRequest, res) => {
-    res.json({ user: req.user });
-  });
 
   // Require JWT authentication + per-user rate limit + optional shared secret on all /api/ai/* routes
   app.use(
@@ -449,7 +263,7 @@ export function createApp(options: CreateAppOptions = {}): {
   // Protect /api/simulation/reset with DEMO_SHARED_SECRET when configured (in addition to JWT + RBAC)
   app.use('/api/simulation/reset', sharedSecretCheck);
 
-  app.use('/api', createOpsRouter(db));
+  app.use('/api', apiLimiter, createOpsRouter(db));
 
   // Sanitised JSON error handler
   app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

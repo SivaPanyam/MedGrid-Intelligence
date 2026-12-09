@@ -9,7 +9,10 @@
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "strict": false,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
     "noEmit": true,
     "types": ["node"]
   },
@@ -21,11 +24,5 @@
     "src/data/**/*.ts",
     "src/engine/**/*.ts"
   ],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "dist-server",
-    "**/*.test.ts",
-    "**/*.spec.ts"
-  ]
+  "exclude": ["node_modules", "dist", "dist-server", "**/*.test.ts", "**/*.spec.ts"]
 }

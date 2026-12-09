@@ -102,11 +102,11 @@ export function OfflineQueuePanel({
             htmlFor="offline-barcode-input"
             className="flex items-center gap-1.5 font-medium text-slate-700"
           >
-            <ScanBarcode className="h-3.5 w-3.5 text-teal-700" />
+            <ScanBarcode className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
             Quick Barcode / Batch Lot Lookup
           </label>
           <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-            <span className="text-slate-400">Sample scans:</span>
+            <span className="text-slate-600">Sample scans:</span>
             {['CEF-UNK-D', 'IGL-2602C', 'ORS-2601E'].map((code) => (
               <button
                 key={code}

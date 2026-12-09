@@ -259,13 +259,20 @@ describe('React Component Interaction Tests', () => {
     expect(onSelectView).toHaveBeenCalledWith('overview');
   });
 
-  it('supports 3-month pre-pilot baseline ROI calculation and mode toggle in RoiBaselineTemplate', async () => {
+  it('supports 3-month pre-pilot baseline ROI calculation, CSV template export, and illustrative slider mode', async () => {
     const user = userEvent.setup();
     const onChangeMode = vi.fn();
     const onUpdateMonth = vi.fn();
+    const onChangeSpendSlider = vi.fn();
+    const onChangeExpirySlider = vi.fn();
     const roi = computeRoiFromBaseline(DEFAULT_THREE_MONTH_BASELINE);
 
-    render(
+    const createObjectURLSpy = vi.fn().mockReturnValue('blob:mock');
+    const revokeObjectURLSpy = vi.fn();
+    globalThis.URL.createObjectURL = createObjectURLSpy;
+    globalThis.URL.revokeObjectURL = revokeObjectURLSpy;
+
+    const { rerender } = render(
       <RoiBaselineTemplate
         baseline={DEFAULT_THREE_MONTH_BASELINE}
         roi={roi}
@@ -273,8 +280,8 @@ describe('React Component Interaction Tests', () => {
         sliderExpiryPct={4}
         onChangeMode={onChangeMode}
         onUpdateMonth={onUpdateMonth}
-        onChangeSpendSlider={vi.fn()}
-        onChangeExpirySlider={vi.fn()}
+        onChangeSpendSlider={onChangeSpendSlider}
+        onChangeExpirySlider={onChangeExpirySlider}
       />
     );
 
@@ -283,18 +290,58 @@ describe('React Component Interaction Tests', () => {
     expect(baselineBtn).toHaveAttribute('aria-pressed', 'true');
     expect(illustrativeBtn).toHaveAttribute('aria-pressed', 'false');
 
-    const expiryInput = screen.getByLabelText(/Month -3 expiry write-off in INR/i);
-    fireEvent.change(expiryInput, { target: { value: '200000' } });
+    fireEvent.change(screen.getByLabelText(/Month -3 expiry write-off in INR/i), {
+      target: { value: '200000' },
+    });
     expect(onUpdateMonth).toHaveBeenCalledWith(0, 'expiryWriteoffInr', 200000);
+
+    fireEvent.change(screen.getByLabelText(/Month -3 emergency spend in INR/i), {
+      target: { value: '450000' },
+    });
+    expect(onUpdateMonth).toHaveBeenCalledWith(0, 'emergencySpendInr', 450000);
+
+    fireEvent.change(screen.getByLabelText(/Month -3 stockout days/i), {
+      target: { value: '18' },
+    });
+    expect(onUpdateMonth).toHaveBeenCalledWith(0, 'stockoutDays', 18);
+
+    await user.click(screen.getByRole('button', { name: /Baseline CSV Template/i }));
+    expect(createObjectURLSpy).toHaveBeenCalledTimes(1);
 
     await user.click(illustrativeBtn);
     expect(onChangeMode).toHaveBeenCalledWith('illustrative');
 
-    // Also verify illustrative mode math path
-    const illustrativeRoi = computeRoiFromBaseline({
+    const illustrativeInput = {
       ...DEFAULT_THREE_MONTH_BASELINE,
-      mode: 'illustrative',
-    });
+      mode: 'illustrative' as const,
+    };
+    const illustrativeRoi = computeRoiFromBaseline(illustrativeInput);
     expect(illustrativeRoi.totalAnnualBenefit).toBeGreaterThan(0);
+
+    rerender(
+      <RoiBaselineTemplate
+        baseline={illustrativeInput}
+        roi={illustrativeRoi}
+        sliderSpendCr={5}
+        sliderExpiryPct={35}
+        onChangeMode={onChangeMode}
+        onUpdateMonth={onUpdateMonth}
+        onChangeSpendSlider={onChangeSpendSlider}
+        onChangeExpirySlider={onChangeExpirySlider}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Annual Medicine Spend/i), {
+      target: { value: '8' },
+    });
+    expect(onChangeSpendSlider).toHaveBeenCalledWith(8);
+
+    fireEvent.change(screen.getByLabelText(/Expiry Wastage Reduction/i), {
+      target: { value: '45' },
+    });
+    expect(onChangeExpirySlider).toHaveBeenCalledWith(45);
+
+    await user.click(screen.getByRole('button', { name: /3-Month Baseline/i }));
+    expect(onChangeMode).toHaveBeenCalledWith('real_3m');
   });
 });

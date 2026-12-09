@@ -180,9 +180,13 @@ export function DataQualityOfflineView({
                           <span className="font-mono font-semibold tabular-nums text-red-700">
                             {fo.dataConfidencePct}% Confidence
                           </span>
-                          <span className="text-slate-400">·</span>
+                          <span className="text-slate-400" aria-hidden="true">
+                            ·
+                          </span>
                           <span className="font-medium text-slate-900">{fac?.shortName}</span>
-                          <span className="text-slate-400">·</span>
+                          <span className="text-slate-400" aria-hidden="true">
+                            ·
+                          </span>
                           <span className="font-semibold text-slate-900">{med?.name}</span>
                         </div>
                         <p className="text-xs text-slate-600">
@@ -272,7 +276,7 @@ export function DataQualityOfflineView({
                           {medMap[fb.medicineId]?.name} ({facilityMap[fb.facilityId]?.shortName})
                         </span>
                       </span>
-                      <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                      <span className="font-mono text-[11px] tabular-nums text-slate-600">
                         {fb.timestamp} · {fb.actor}
                       </span>
                     </div>

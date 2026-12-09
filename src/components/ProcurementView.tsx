@@ -89,6 +89,8 @@ export function ProcurementView({
             </p>
           </div>
           <button
+            type="button"
+            aria-pressed={overrides.medicineYOutbreak}
             onClick={onToggleYOutbreak}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
               overrides.medicineYOutbreak
@@ -96,7 +98,7 @@ export function ProcurementView({
                 : 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
             }`}
           >
-            <Flame className="h-3.5 w-3.5" />
+            <Flame className="h-3.5 w-3.5" aria-hidden="true" />
             {overrides.medicineYOutbreak
               ? 'Medicine Y Outbreak Active (Click to Reset)'
               : 'Simulate Med Y Outbreak Residual PO'}
@@ -110,15 +112,19 @@ export function ProcurementView({
               <div key={b.id} className="space-y-1.5">
                 <div className="flex items-baseline justify-between gap-2 text-xs">
                   <span className="font-medium text-slate-800 truncate">{b.scope}</span>
-                  <span className="font-mono text-[11px] tabular-nums text-slate-500">{pct}%</span>
+                  <span className="font-mono text-[11px] tabular-nums text-slate-600">{pct}%</span>
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className={`h-full rounded-full ${pct >= 85 ? 'bg-amber-600' : 'bg-teal-700'}`}
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-                <p className="font-mono text-[11px] tabular-nums text-slate-500">
+                <progress
+                  value={pct}
+                  max={100}
+                  aria-label={`${b.scope} budget utilization ${pct}%`}
+                  className={`h-2 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-slate-100 [&::-webkit-progress-value]:rounded-full ${
+                    pct >= 85
+                      ? 'accent-amber-600 [&::-webkit-progress-value]:bg-amber-600 [&::-moz-progress-bar]:bg-amber-600'
+                      : 'accent-teal-700 [&::-webkit-progress-value]:bg-teal-700 [&::-moz-progress-bar]:bg-teal-700'
+                  }`}
+                />
+                <p className="font-mono text-[11px] tabular-nums text-slate-600">
                   {formatInr(b.spentInr)} / {formatInr(b.ceilingInr)} ({b.period})
                 </p>
               </div>

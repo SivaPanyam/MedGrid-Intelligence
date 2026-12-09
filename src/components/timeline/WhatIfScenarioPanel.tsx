@@ -53,12 +53,24 @@ export function WhatIfScenarioPanel({
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                <th className="px-4 py-2.5 font-medium">Scenario</th>
-                <th className="px-3 py-2.5 font-medium text-right">A /day</th>
-                <th className="px-3 py-2.5 font-medium text-right">B /day</th>
-                <th className="px-3 py-2.5 font-medium text-right">B → A</th>
-                <th className="px-3 py-2.5 font-medium">B At Risk After</th>
-                <th className="px-4 py-2.5 font-medium">Operational Note</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">
+                  Scenario
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium text-right">
+                  A /day
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium text-right">
+                  B /day
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium text-right">
+                  B → A
+                </th>
+                <th scope="col" className="px-3 py-2.5 font-medium">
+                  B At Risk After
+                </th>
+                <th scope="col" className="px-4 py-2.5 font-medium">
+                  Operational Note
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">

@@ -13,9 +13,9 @@ test.describe('Medicine X Clinical Redistribution Story (Real Browser + Keyboard
     const overviewNav = page.getByRole('button', { name: /Action Center/i }).first();
     await expect(overviewNav).toHaveAttribute('aria-current', 'page');
 
-    // Locate the Medicine X transfer card button in Top-5 Priority Actions and activate via keyboard Enter
+    // Locate the Medicine X transfer Inspect Why button in Top-5 Priority Actions and activate via keyboard Enter
     const medXButton = page
-      .getByRole('button', { name: /Insulin Glargine.*Med X|Med X.*Insulin Glargine/i })
+      .getByRole('button', { name: /Inspect Why for .*Insulin Glargine/i })
       .first();
     await expect(medXButton).toBeVisible();
     await medXButton.focus();

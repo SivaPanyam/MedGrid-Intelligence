@@ -28,10 +28,14 @@ export function PublicAvailabilityPortal({
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-              <th className="px-4 py-3 font-medium">Essential Medicine</th>
-              <th className="px-3 py-3 font-medium">Clinical Tier</th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Essential Medicine
+              </th>
+              <th scope="col" className="px-3 py-3 font-medium">
+                Clinical Tier
+              </th>
               {facilities.map((f) => (
-                <th key={f.id} className="px-3 py-3 font-medium whitespace-nowrap">
+                <th scope="col" key={f.id} className="px-3 py-3 font-medium whitespace-nowrap">
                   {f.shortName}
                 </th>
               ))}

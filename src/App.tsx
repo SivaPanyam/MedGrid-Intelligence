@@ -167,9 +167,9 @@ function MedGridWorkspace() {
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
-              className="absolute right-3 top-4 rounded p-1.5 text-slate-500 hover:bg-slate-100"
+              className="absolute right-3 top-4 rounded p-1.5 text-slate-600 hover:bg-slate-100"
             >
-              <X className="h-5 w-5" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
             <SidebarNav
               activeView={activeView}
@@ -186,7 +186,12 @@ function MedGridWorkspace() {
               }}
             />
           </div>
-          <div className="flex-1 bg-slate-900/30" onClick={() => setMobileMenuOpen(false)} />
+          <button
+            type="button"
+            aria-label="Close navigation menu"
+            className="flex-1 bg-slate-900/30"
+            onClick={() => setMobileMenuOpen(false)}
+          />
         </div>
       )}
 

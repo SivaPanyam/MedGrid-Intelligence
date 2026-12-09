@@ -212,10 +212,18 @@ export function RoiBaselineTemplate({
               <table className="w-full text-left text-[11px]">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600">
-                    <th className="py-1.5 pr-2 font-medium">Period</th>
-                    <th className="py-1.5 pr-2 font-medium">Expiry Write-Off (₹)</th>
-                    <th className="py-1.5 pr-2 font-medium">Emergency Spend (₹)</th>
-                    <th className="py-1.5 font-medium">Stockout Days</th>
+                    <th scope="col" className="py-1.5 pr-2 font-medium">
+                      Period
+                    </th>
+                    <th scope="col" className="py-1.5 pr-2 font-medium">
+                      Expiry Write-Off (₹)
+                    </th>
+                    <th scope="col" className="py-1.5 pr-2 font-medium">
+                      Emergency Spend (₹)
+                    </th>
+                    <th scope="col" className="py-1.5 font-medium">
+                      Stockout Days
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -324,9 +332,15 @@ export function RoiBaselineTemplate({
         <table className="w-full text-left text-xs">
           <thead>
             <tr className="border-b border-slate-200 text-slate-600">
-              <th className="py-2 font-medium">Value Driver</th>
-              <th className="py-2 font-medium">Basis</th>
-              <th className="py-2 font-medium text-right">Annual Value</th>
+              <th scope="col" className="py-2 font-medium">
+                Value Driver
+              </th>
+              <th scope="col" className="py-2 font-medium">
+                Basis
+              </th>
+              <th scope="col" className="py-2 font-medium text-right">
+                Annual Value
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">

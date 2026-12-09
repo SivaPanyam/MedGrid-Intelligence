@@ -222,7 +222,10 @@ export function OverviewView({
         {queueTab === 'backlog' && (
           <div className="border-b border-slate-200 bg-slate-50/60 px-5 py-2.5">
             <div className="relative max-w-sm">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+              />
               <input
                 type="text"
                 aria-label="Search backlog by medicine, facility, or type"
@@ -258,7 +261,7 @@ export function OverviewView({
                 className="group flex cursor-pointer flex-col gap-3 px-5 py-4 hover:bg-slate-50/80 transition-colors lg:flex-row lg:items-center lg:justify-between"
               >
                 <div className="flex items-start gap-4 min-w-0">
-                  <span className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-slate-400 w-5 shrink-0">
+                  <span className="mt-0.5 font-mono text-xs font-semibold tabular-nums text-slate-600 w-5 shrink-0">
                     {queueTab === 'top5' ? `0${index + 1}` : '—'}
                   </span>
                   <div className="min-w-0 space-y-1">
@@ -306,6 +309,8 @@ export function OverviewView({
                     </p>
                   </div>
                   <button
+                    type="button"
+                    aria-label={`Inspect Why for ${prop.title}`}
                     onClick={(e) => {
                       e.stopPropagation();
                       onSelectProposal(prop);
@@ -313,7 +318,7 @@ export function OverviewView({
                     className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 group-hover:border-teal-700 group-hover:bg-teal-700 group-hover:text-white transition-colors"
                   >
                     Inspect Why
-                    <ChevronRight className="h-3.5 w-3.5" />
+                    <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -405,14 +410,14 @@ export function OverviewView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500">
-                <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3 font-medium">
-                  Medicine & Tier
+              <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-600">
+                <th scope="col" className="sticky left-0 z-10 bg-slate-50 px-4 py-3 font-medium">
+                  Medicine &amp; Tier
                 </th>
                 {facilities.map((fac) => (
-                  <th key={fac.id} className="px-3 py-3 font-medium whitespace-nowrap">
+                  <th scope="col" key={fac.id} className="px-3 py-3 font-medium whitespace-nowrap">
                     <div className="text-slate-900">Facility {fac.code}</div>
-                    <div className="text-[11px] font-normal text-slate-500">
+                    <div className="text-[11px] font-normal text-slate-600">
                       {fac.shortName.split('·')[1]?.trim()}
                     </div>
                   </th>
