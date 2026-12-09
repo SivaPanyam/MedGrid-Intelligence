@@ -15,11 +15,7 @@ export type ForecastMethodLevel = 0 | 1 | 2 | 3;
 export type RiskStatus = 'critical' | 'warning' | 'healthy' | 'overstock' | 'low_confidence';
 
 export type ProposalType =
-  | 'transfer'
-  | 'procurement'
-  | 'verify_count'
-  | 'expiry_action'
-  | 'substitute_alert';
+  'transfer' | 'procurement' | 'verify_count' | 'expiry_action' | 'substitute_alert';
 
 export type ProposalStatus =
   | 'proposed'
@@ -302,7 +298,8 @@ export interface FeedbackEntry {
   medicineId: string;
   facilityId: string;
   actor: string;
-  action: 'wrong_alert' | 'rejected' | 'snoozed' | 'acknowledged' | 'discrepancy' | 'count_verified';
+  action:
+    'wrong_alert' | 'rejected' | 'snoozed' | 'acknowledged' | 'discrepancy' | 'count_verified';
   reasonCode: string;
   note: string;
   tuningEffect: string;

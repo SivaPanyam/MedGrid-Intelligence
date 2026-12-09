@@ -1,12 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  Clock,
-  Layers,
-  Pill,
-  Search,
-  Stethoscope,
-} from 'lucide-react';
+import { AlertTriangle, Clock, Layers, Pill, Search, Stethoscope } from 'lucide-react';
 import type { EngineResult } from '../engine/supplyEngine';
 import type {
   CriticalityTier,
@@ -63,10 +56,7 @@ export function InventoryClinicalView({
     () => Object.fromEntries(facilities.map((f) => [f.id, f])),
     [facilities]
   );
-  const medMap = useMemo(
-    () => Object.fromEntries(medicines.map((m) => [m.id, m])),
-    [medicines]
-  );
+  const medMap = useMemo(() => Object.fromEntries(medicines.map((m) => [m.id, m])), [medicines]);
 
   const activeSubstituteAlerts = useMemo(
     () =>
@@ -106,7 +96,8 @@ export function InventoryClinicalView({
             Clinical Safety Governance, Criticality Tiers & Batch Inventory
           </h2>
           <p className="text-xs text-slate-500">
-            CMO controls for essential medicine tiering, clinician-approved therapeutic alternatives, SLA escalations, and batch-level FEFO stock holds.
+            CMO controls for essential medicine tiering, clinician-approved therapeutic
+            alternatives, SLA escalations, and batch-level FEFO stock holds.
           </p>
         </div>
 
@@ -150,7 +141,8 @@ export function InventoryClinicalView({
                 </span>
               </div>
               <p className="text-xs text-slate-600">
-                Section 7.4: Unapproved Tier-1 proposals auto-escalate to the Chief Medical Officer after 4 hours; Tier-2 after 24 hours. Test SLA progression live:
+                Section 7.4: Unapproved Tier-1 proposals auto-escalate to the Chief Medical Officer
+                after 4 hours; Tier-2 after 24 hours. Test SLA progression live:
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -198,12 +190,15 @@ export function InventoryClinicalView({
                 Active Early Doctor Alerts (Network Shortage Coverage)
               </h3>
               <p className="text-xs text-slate-600">
-                Section 7.3: When no transfer or order can arrive before stockout, MedGrid surfaces CMO-approved therapeutic substitutes to treating departments. <strong>Automatic substitution is strictly disabled.</strong>
+                Section 7.3: When no transfer or order can arrive before stockout, MedGrid surfaces
+                CMO-approved therapeutic substitutes to treating departments.{' '}
+                <strong>Automatic substitution is strictly disabled.</strong>
               </p>
 
               {activeSubstituteAlerts.length === 0 ? (
                 <p className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-                  No active network-wide stockout substitute alerts right now. Trigger the Medicine Y Outbreak Stress Test to preview an outbreak clinician alert.
+                  No active network-wide stockout substitute alerts right now. Trigger the Medicine
+                  Y Outbreak Stress Test to preview an outbreak clinician alert.
                 </p>
               ) : (
                 <div className="divide-y divide-amber-100 rounded-md border border-amber-200 bg-amber-50/40">
@@ -237,7 +232,8 @@ export function InventoryClinicalView({
                 Essential Medicines Criticality Tier & Substitute Registry (CMO Adjustable)
               </h3>
               <p className="text-xs text-slate-500">
-                Tier 1: Alert below P90 + 7d (4h SLA, auto-escalate) · Tier 2: Alert below P90 + 3d (24h SLA) · Tier 3: Alert below P90 (72h SLA).
+                Tier 1: Alert below P90 + 7d (4h SLA, auto-escalate) · Tier 2: Alert below P90 + 3d
+                (24h SLA) · Tier 3: Alert below P90 (72h SLA).
               </p>
             </div>
             <div className="overflow-x-auto">
@@ -275,8 +271,8 @@ export function InventoryClinicalView({
                                     ? t === 1
                                       ? 'bg-red-700 text-white'
                                       : t === 2
-                                      ? 'bg-amber-600 text-white'
-                                      : 'bg-slate-700 text-white'
+                                        ? 'bg-amber-600 text-white'
+                                        : 'bg-slate-700 text-white'
                                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
                                 }`}
                               >
@@ -346,7 +342,8 @@ export function InventoryClinicalView({
               Record Aggregate Daily Dispensing (FEFO Auto-Deduction)
             </h3>
             <p className="text-xs text-slate-500">
-              Deducts usable stock starting from the earliest-expiring batch first and recalculates Days of Cover across the network (zero patient identifiers stored).
+              Deducts usable stock starting from the earliest-expiring batch first and recalculates
+              Days of Cover across the network (zero patient identifiers stored).
             </p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 items-end text-xs">
               <div>
@@ -502,7 +499,8 @@ export function InventoryClinicalView({
                           {b.expiryDaysFromNow}d
                         </td>
                         <td className="px-3 py-2.5 text-slate-500 whitespace-nowrap">
-                          {b.source} · {b.lastUpdatedDaysAgo === 0 ? 'Today' : `${b.lastUpdatedDaysAgo}d ago`}
+                          {b.source} ·{' '}
+                          {b.lastUpdatedDaysAgo === 0 ? 'Today' : `${b.lastUpdatedDaysAgo}d ago`}
                         </td>
                         <td className="px-4 py-2.5 text-right whitespace-nowrap">
                           {isEditing ? (

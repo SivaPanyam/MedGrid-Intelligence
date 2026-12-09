@@ -201,7 +201,10 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
   });
 
   it('persists approved state across SQLite reopen and detects direct SQL tampering via SHA-256 audit hash chain', async () => {
-    const dbPath = path.join(os.tmpdir(), `medgrid-test-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+    const dbPath = path.join(
+      os.tmpdir(),
+      `medgrid-test-${Date.now()}-${Math.random().toString(36).slice(2)}.db`
+    );
     tempFiles.push(dbPath);
 
     // Session 1: approve proposal and verify intact audit chain

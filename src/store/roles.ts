@@ -27,7 +27,8 @@ export const ROLES: RoleDefinition[] = [
     actorTitle: 'Facility Operations Manager · Mandya Apex',
     facilityId: 'fac-b',
     defaultNav: 'overview',
-    focusSummary: 'Approve Tier-1 & inter-facility transfers, donor safety-stock lock & transfer credits',
+    focusSummary:
+      'Approve Tier-1 & inter-facility transfers, donor safety-stock lock & transfer credits',
   },
   {
     id: 'pharmacist',
@@ -36,7 +37,8 @@ export const ROLES: RoleDefinition[] = [
     actorTitle: 'Chief Hospital Pharmacist · Mysuru DGH',
     facilityId: 'fac-a',
     defaultNav: 'overview',
-    focusSummary: 'Daily Top-5 actions, Why inspector, physical count verification & receipt confirmation',
+    focusSummary:
+      'Daily Top-5 actions, Why inspector, physical count verification & receipt confirmation',
   },
   {
     id: 'procurement',
@@ -52,7 +54,8 @@ export const ROLES: RoleDefinition[] = [
     actorName: 'Dr. Sunita Deshmukh',
     actorTitle: 'District Chief Medical Officer',
     defaultNav: 'inventory_clinical',
-    focusSummary: 'Criticality tiers (1/2/3), approved substitutes, early doctor alerts & SLA escalations',
+    focusSummary:
+      'Criticality tiers (1/2/3), approved substitutes, early doctor alerts & SLA escalations',
   },
   {
     id: 'logistics',

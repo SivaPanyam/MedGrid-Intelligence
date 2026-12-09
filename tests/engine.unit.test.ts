@@ -189,7 +189,8 @@ describe('WP4 Engine Unit Tests', () => {
     const medX = SEED_MEDICINES.find((m) => m.id === 'med-x')!;
     const supplier = SEED_SUPPLIERS.find((s) => s.medicineId === 'med-x');
     const route = getRoute(SEED_TRANSPORT_ROUTES, 'fac-b', 'fac-a', 0);
-    const emergencyPct = supplier?.emergencyPremiumPct ?? ROI_ASSUMPTIONS.defaultEmergencyPremiumPct;
+    const emergencyPct =
+      supplier?.emergencyPremiumPct ?? ROI_ASSUMPTIONS.defaultEmergencyPremiumPct;
     const expiryAvoided = xfer!.donorPreview?.expiryWasteAvoidedUnits ?? 0;
 
     const expectedSavings = Math.max(

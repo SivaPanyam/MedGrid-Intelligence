@@ -12,10 +12,7 @@ import {
 import { runSupplyIntelligenceEngine } from '../src/engine';
 import { DEFAULT_OVERRIDES } from '../src/store/roles';
 import type { InventoryBatch } from '../src/types/supply';
-import {
-  parseAndValidateBatchesCsv,
-  parseAndValidateConsumptionCsv,
-} from '../src/utils/csvImport';
+import { parseAndValidateBatchesCsv, parseAndValidateConsumptionCsv } from '../src/utils/csvImport';
 
 describe('WP4 CSV Ingestion & Validation Suite', () => {
   const knownFacilities = new Set(SEED_FACILITIES.map((f) => f.id));
@@ -50,7 +47,9 @@ describe('WP4 CSV Ingestion & Validation Suite', () => {
 
     expect(engineOut.forecasts.length).toBe(SEED_FACILITIES.length * SEED_MEDICINES.length);
     // Verified rows in sample CSV raise fac-d Ceftriaxone & fac-e ORS confidence to >= 70%
-    expect(engineOut.forecastMap['fac-d:med-ceftriaxone'].dataConfidencePct).toBeGreaterThanOrEqual(70);
+    expect(engineOut.forecastMap['fac-d:med-ceftriaxone'].dataConfidencePct).toBeGreaterThanOrEqual(
+      70
+    );
     expect(engineOut.forecastMap['fac-e:med-ors'].dataConfidencePct).toBeGreaterThanOrEqual(70);
   });
 

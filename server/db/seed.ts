@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import type Database from 'better-sqlite3';
 import { getSeedConsumptionSeries } from '../../src/data/generateConsumption';
 import {
@@ -26,7 +27,6 @@ export interface SeedDemoUserSpec {
   displayName: string;
   role: RoleId;
   facilityId: string | null;
-  demoPassword: string;
 }
 
 export const DEMO_USERS: SeedDemoUserSpec[] = [
@@ -36,7 +36,6 @@ export const DEMO_USERS: SeedDemoUserSpec[] = [
     displayName: 'Dr. Kavitha Rao',
     role: 'pharmacist',
     facilityId: 'fac-a',
-    demoPassword: 'medgrid-demo-pharmacist',
   },
   {
     id: 'usr-donor',
@@ -44,7 +43,6 @@ export const DEMO_USERS: SeedDemoUserSpec[] = [
     displayName: 'Rajeshwar Gowda',
     role: 'donor_manager',
     facilityId: 'fac-b',
-    demoPassword: 'medgrid-demo-approver',
   },
   {
     id: 'usr-procurement',
@@ -52,7 +50,6 @@ export const DEMO_USERS: SeedDemoUserSpec[] = [
     displayName: 'Vikramaditya Nair',
     role: 'procurement',
     facilityId: null,
-    demoPassword: 'medgrid-demo-procurement',
   },
   {
     id: 'usr-cmo',
@@ -60,7 +57,6 @@ export const DEMO_USERS: SeedDemoUserSpec[] = [
     displayName: 'Dr. Sunita Deshmukh',
     role: 'cmo',
     facilityId: null,
-    demoPassword: 'medgrid-demo-cmo',
   },
   {
     id: 'usr-logistics',
@@ -68,7 +64,6 @@ export const DEMO_USERS: SeedDemoUserSpec[] = [
     displayName: 'Prakash Kulkarni',
     role: 'logistics',
     facilityId: null,
-    demoPassword: 'medgrid-demo-logistics',
   },
   {
     id: 'usr-district',
@@ -76,7 +71,6 @@ export const DEMO_USERS: SeedDemoUserSpec[] = [
     displayName: 'Arvind Menon, IAS',
     role: 'district_official',
     facilityId: null,
-    demoPassword: 'medgrid-demo-district',
   },
   {
     id: 'usr-rural',
@@ -84,7 +78,6 @@ export const DEMO_USERS: SeedDemoUserSpec[] = [
     displayName: 'Anitha Kumari',
     role: 'rural_phc',
     facilityId: 'fac-c',
-    demoPassword: 'medgrid-demo-rural',
   },
   {
     id: 'usr-admin',
@@ -92,9 +85,38 @@ export const DEMO_USERS: SeedDemoUserSpec[] = [
     displayName: 'MedGrid Network Admin',
     role: 'admin',
     facilityId: null,
-    demoPassword: 'medgrid-demo-admin',
   },
 ];
+
+/**
+ * Resolves initial password for a seeded user strictly from environment variables.
+ * - Checks per-user env (`DEMO_PASSWORD_<USERNAME>`), `ADMIN_PASSWORD` (for admin), or `DEMO_SEED_PASSWORD`.
+ * - In production without env vars, uses an unguessable random password (admin can be claimed via `/api/auth/bootstrap-admin`).
+ * - In non-production dev/test only, falls back to a local dev seed password so automated tests remain deterministic.
+ */
+export function resolveInitialSeedPassword(username: string): {
+  password: string;
+  fromEnv: boolean;
+} {
+  const perUserKey = `DEMO_PASSWORD_${username.toUpperCase()}`;
+  const perUser = process.env[perUserKey]?.trim();
+  if (perUser) return { password: perUser, fromEnv: true };
+
+  if (username === 'admin') {
+    const adminEnv = process.env.ADMIN_PASSWORD?.trim();
+    if (adminEnv) return { password: adminEnv, fromEnv: true };
+  }
+
+  const sharedDemo = process.env.DEMO_SEED_PASSWORD?.trim();
+  if (sharedDemo) return { password: sharedDemo, fromEnv: true };
+
+  if (process.env.NODE_ENV === 'production') {
+    return { password: crypto.randomBytes(24).toString('base64url'), fromEnv: false };
+  }
+
+  // Local development & automated test fallback ONLY (never active in NODE_ENV=production)
+  return { password: `medgrid-demo-${username}`, fromEnv: false };
+}
 
 export const DEFAULT_SIMULATION_OVERRIDES: SimulationOverrides = {
   medicineYOutbreak: false,
@@ -108,13 +130,8 @@ export const DEFAULT_SIMULATION_OVERRIDES: SimulationOverrides = {
   alertWeightMultiplier: 1.0,
 };
 
-export function seedDatabase(
-  db: Database.Database,
-  options: { forceReset?: boolean } = {}
-): void {
-  const existingUsers = (
-    db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }
-  ).c;
+export function seedDatabase(db: Database.Database, options: { forceReset?: boolean } = {}): void {
+  const existingUsers = (db.prepare('SELECT COUNT(*) as c FROM users').get() as { c: number }).c;
   const existingFacilities = (
     db.prepare('SELECT COUNT(*) as c FROM facilities').get() as { c: number }
   ).c;
@@ -143,14 +160,17 @@ export function seedDatabase(
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
     const nowIso = '2026-12-08T06:00:00.000Z';
+    let adminFromEnv = false;
     for (const u of DEMO_USERS) {
+      const resolved = resolveInitialSeedPassword(u.username);
+      if (u.username === 'admin' && resolved.fromEnv) adminFromEnv = true;
       userStmt.run(
         u.id,
         u.username,
         u.displayName,
         u.role,
         u.facilityId,
-        hashPassword(u.demoPassword),
+        hashPassword(resolved.password),
         nowIso
       );
     }
@@ -162,9 +182,7 @@ export function seedDatabase(
       facStmt.run(f.id, JSON.stringify(f));
     }
 
-    const medStmt = db.prepare(
-      'INSERT OR REPLACE INTO medicines (id, payload_json) VALUES (?, ?)'
-    );
+    const medStmt = db.prepare('INSERT OR REPLACE INTO medicines (id, payload_json) VALUES (?, ?)');
     for (const m of SEED_MEDICINES) {
       medStmt.run(m.id, JSON.stringify(m));
     }
@@ -181,7 +199,14 @@ export function seedDatabase(
     for (const [key, points] of Object.entries(seriesMap)) {
       const [facilityId, medicineId] = key.split(':');
       for (const pt of points) {
-        consStmt.run(facilityId, medicineId, pt.date, pt.dayIndex, pt.dispensed, pt.isSpike ? 1 : 0);
+        consStmt.run(
+          facilityId,
+          medicineId,
+          pt.date,
+          pt.dayIndex,
+          pt.dispensed,
+          pt.isSpike ? 1 : 0
+        );
       }
     }
 
@@ -197,14 +222,13 @@ export function seedDatabase(
     setKvJson(db, 'resolved_expiry', {});
     setKvJson(db, 'overrides', DEFAULT_SIMULATION_OVERRIDES);
     setKvJson(db, 'offline_drafts', []);
+    setKvJson(db, 'admin_claimed', adminFromEnv);
   });
 
   tx();
 
   // Seed initial hash-chained audit entries only if audit table is empty (preserve append-only chain!)
-  const auditCount = (
-    db.prepare('SELECT COUNT(*) as c FROM audit').get() as { c: number }
-  ).c;
+  const auditCount = (db.prepare('SELECT COUNT(*) as c FROM audit').get() as { c: number }).c;
   if (auditCount === 0) {
     for (const entry of SEED_AUDIT_LOG) {
       appendAuditLog(db, entry);
@@ -217,7 +241,8 @@ export function seedDatabase(
       role: 'Simulation Control',
       action: 'DEMO_RESET',
       entityRef: 'Network State',
-      detail: 'Reset operational inventory, consumption, and proposals to golden seed baseline (audit chain preserved).',
+      detail:
+        'Reset operational inventory, consumption, and proposals to golden seed baseline (audit chain preserved).',
     });
   }
 }

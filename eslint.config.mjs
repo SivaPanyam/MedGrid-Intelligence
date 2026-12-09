@@ -1,32 +1,19 @@
-import babelParser from '@babel/eslint-parser';
 import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
 
-export default [
+export default tseslint.config(
   {
     ignores: ['dist/**', 'dist-server/**', 'coverage/**', 'node_modules/**', 'public/**'],
   },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
   {
-    files: ['**/*.{ts,tsx}'],
-    languageOptions: {
-      parser: babelParser,
-      parserOptions: {
-        requireConfigFile: false,
-        babelOptions: {
-          presets: [
-            '@babel/preset-typescript',
-            ['@babel/preset-react', { runtime: 'automatic' }],
-          ],
-        },
-        ecmaVersion: 'latest',
-        sourceType: 'module',
-      },
-    },
     rules: {
-      ...js.configs.recommended.rules,
-      // TypeScript compiler (npm run lint) handles type/global resolution and unused types
-      'no-undef': 'off',
-      'no-redeclare': 'off',
-      'no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+      '@typescript-eslint/no-explicit-any': 'warn',
       'no-debugger': 'error',
       'no-eval': 'error',
       'no-implied-eval': 'error',
@@ -34,5 +21,5 @@ export default [
       'prefer-const': 'warn',
       eqeqeq: ['warn', 'smart'],
     },
-  },
-];
+  }
+);

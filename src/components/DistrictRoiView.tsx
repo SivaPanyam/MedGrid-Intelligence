@@ -1,13 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import {
   CheckCircle2,
   Download,
@@ -20,7 +12,9 @@ import {
 } from 'lucide-react';
 import { ROI_BASELINE_ASSUMPTIONS } from '../data/seedNetwork';
 import type { EngineResult } from '../engine/supplyEngine';
+import { useDebouncedCallback } from '../hooks/useDebouncedCallback';
 import { fetchMonthlyReportNarrative } from '../services/aiService';
+import { AccessibleChartWrapper } from './AccessibleChartWrapper';
 import type {
   CreditLedgerEntry,
   Facility,
@@ -53,6 +47,10 @@ export function DistrictRoiView({
   // Interactive Finance ROI Assumptions (seeded directly from PDF Section 13)
   const [annualSpendCr, setAnnualSpendCr] = useState(5.0); // ₹5 Crore
   const [expiryReductionPct, setExpiryReductionPct] = useState(40); // 40%
+  const [sliderSpendCr, setSliderSpendCr] = useState(5.0);
+  const [sliderExpiryPct, setSliderExpiryPct] = useState(40);
+  const debouncedSetAnnualSpend = useDebouncedCallback(setAnnualSpendCr, 100);
+  const debouncedSetExpiryReduction = useDebouncedCallback(setExpiryReductionPct, 100);
   const [publicViewMode, setPublicViewMode] = useState(false);
 
   // Live Gemini Monthly Report Narrative
@@ -72,11 +70,12 @@ export function DistrictRoiView({
     // Realized live session approvals + FEFO supplier return/programme bonus readout
     const executedSavingsInr =
       engine.proposals
-        .filter((p) => p.status === 'approved' || p.status === 'dispatched' || p.status === 'received')
+        .filter(
+          (p) => p.status === 'approved' || p.status === 'dispatched' || p.status === 'received'
+        )
         .reduce((s, p) => s + p.savingsInr, 0) + extraRealizedSavingsInr;
 
-    const totalAnnualBenefit =
-      expiryAvoided + emergencyPremiumAvoided + purchasesAvoidedRedist;
+    const totalAnnualBenefit = expiryAvoided + emergencyPremiumAvoided + purchasesAvoidedRedist;
     const platformCost = ROI_BASELINE_ASSUMPTIONS.platformAnnualCostInr;
     const netBenefit = totalAnnualBenefit - platformCost;
     const paybackMonths =
@@ -137,7 +136,9 @@ export function DistrictRoiView({
       activeProposals > 0 ? Math.round((withinSlaCount / activeProposals) * 100) : 100;
 
     const criticalTier12 = engine.forecasts.filter(
-      (f) => f.riskStatus === 'critical' && (medicines.find((m) => m.id === f.medicineId)?.tier || 3) <= 2
+      (f) =>
+        f.riskStatus === 'critical' &&
+        (medicines.find((m) => m.id === f.medicineId)?.tier || 3) <= 2
     ).length;
 
     return [
@@ -244,7 +245,9 @@ export function DistrictRoiView({
       const res = await fetchMonthlyReportNarrative('FY 2026–27 Q4 District Review', overrides);
       setReportAI(res.report);
     } catch (err) {
-      setReportError(err instanceof Error ? err.message : 'Unable to synthesize monthly executive report.');
+      setReportError(
+        err instanceof Error ? err.message : 'Unable to synthesize monthly executive report.'
+      );
     } finally {
       setReportLoading(false);
     }
@@ -253,7 +256,14 @@ export function DistrictRoiView({
   const handleExportMonthlyCsv = () => {
     downloadCsv(
       'medgrid_district_monthly_report.csv',
-      ['Facility', 'Type', 'Critical Stockouts', 'Avg Data Confidence %', 'Expiry Value At Risk (INR)', 'Donor Credits'],
+      [
+        'Facility',
+        'Type',
+        'Critical Stockouts',
+        'Avg Data Confidence %',
+        'Expiry Value At Risk (INR)',
+        'Donor Credits',
+      ],
       facilityBenchmarks.map((b) => [
         b.facility.name,
         b.facility.type,
@@ -274,7 +284,8 @@ export function DistrictRoiView({
             District Benchmarking, Finance ROI Tracker & Monthly Reporting
           </h2>
           <p className="text-xs text-slate-500">
-            Assumptions labelled transparently (Section 13). Compare baseline vs. MedGrid outcomes in Indian Rupees (₹) and export pharmacy committee reports.
+            Assumptions labelled transparently (Section 13). Compare baseline vs. MedGrid outcomes
+            in Indian Rupees (₹) and export pharmacy committee reports.
           </p>
         </div>
 
@@ -315,7 +326,9 @@ export function DistrictRoiView({
               Public Essential Medicine Availability & Shortage-Incident Log (Anonymised)
             </h3>
             <p className="text-xs text-teal-800">
-              Transparency portal for citizens and patient advocacy groups. Displays aggregate facility availability status only — zero patient records or internal financial pricing.
+              Transparency portal for citizens and patient advocacy groups. Displays aggregate
+              facility availability status only — zero patient records or internal financial
+              pricing.
             </p>
           </div>
           <div className="overflow-x-auto">
@@ -332,26 +345,28 @@ export function DistrictRoiView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {medicines.filter((m) => m.tier <= 2).map((m) => (
-                  <tr key={m.id}>
-                    <td className="px-4 py-2.5 font-medium text-slate-900">{m.name}</td>
-                    <td className="px-3 py-2.5 text-slate-600">Tier {m.tier}</td>
-                    {facilities.map((f) => {
-                      const fo = engine.forecastMap[`${f.id}:${m.id}`];
-                      const status =
-                        !fo || fo.riskStatus === 'low_confidence'
-                          ? { label: 'Count Pending', cls: 'text-slate-500' }
-                          : fo.riskStatus === 'critical'
-                          ? { label: 'Low · Restock Active', cls: 'text-red-700 font-semibold' }
-                          : { label: 'Available', cls: 'text-emerald-700 font-medium' };
-                      return (
-                        <td key={f.id} className={`px-3 py-2.5 whitespace-nowrap ${status.cls}`}>
-                          {status.label}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
+                {medicines
+                  .filter((m) => m.tier <= 2)
+                  .map((m) => (
+                    <tr key={m.id}>
+                      <td className="px-4 py-2.5 font-medium text-slate-900">{m.name}</td>
+                      <td className="px-3 py-2.5 text-slate-600">Tier {m.tier}</td>
+                      {facilities.map((f) => {
+                        const fo = engine.forecastMap[`${f.id}:${m.id}`];
+                        const status =
+                          !fo || fo.riskStatus === 'low_confidence'
+                            ? { label: 'Count Pending', cls: 'text-slate-500' }
+                            : fo.riskStatus === 'critical'
+                              ? { label: 'Low · Restock Active', cls: 'text-red-700 font-semibold' }
+                              : { label: 'Available', cls: 'text-emerald-700 font-medium' };
+                        return (
+                          <td key={f.id} className={`px-3 py-2.5 whitespace-nowrap ${status.cls}`}>
+                            {status.label}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
@@ -415,7 +430,7 @@ export function DistrictRoiView({
                       Annual Medicine Spend
                     </label>
                     <span className="font-mono font-semibold tabular-nums text-slate-900">
-                      ₹{annualSpendCr.toFixed(1)} Cr
+                      ₹{sliderSpendCr.toFixed(1)} Cr
                     </span>
                   </div>
                   <input
@@ -424,8 +439,12 @@ export function DistrictRoiView({
                     min={2}
                     max={15}
                     step={0.5}
-                    value={annualSpendCr}
-                    onChange={(e) => setAnnualSpendCr(Number(e.target.value))}
+                    value={sliderSpendCr}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      setSliderSpendCr(next);
+                      debouncedSetAnnualSpend(next);
+                    }}
                     className="mt-2 w-full accent-teal-700"
                   />
                 </div>
@@ -435,7 +454,7 @@ export function DistrictRoiView({
                       Expiry Wastage Reduction
                     </label>
                     <span className="font-mono font-semibold tabular-nums text-teal-800">
-                      {expiryReductionPct}%
+                      {sliderExpiryPct}%
                     </span>
                   </div>
                   <input
@@ -444,8 +463,12 @@ export function DistrictRoiView({
                     min={20}
                     max={60}
                     step={5}
-                    value={expiryReductionPct}
-                    onChange={(e) => setExpiryReductionPct(Number(e.target.value))}
+                    value={sliderExpiryPct}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      setSliderExpiryPct(next);
+                      debouncedSetExpiryReduction(next);
+                    }}
                     className="mt-2 w-full accent-teal-700"
                   />
                 </div>
@@ -475,7 +498,9 @@ export function DistrictRoiView({
                     </td>
                   </tr>
                   <tr>
-                    <td className="py-2 font-medium text-slate-900">Purchases avoided via transfers</td>
+                    <td className="py-2 font-medium text-slate-900">
+                      Purchases avoided via transfers
+                    </td>
                     <td className="py-2 text-slate-500">1% of annual spend</td>
                     <td className="py-2 text-right font-mono font-semibold tabular-nums text-emerald-700">
                       {formatInr(roi.purchasesAvoidedRedist)}
@@ -506,30 +531,55 @@ export function DistrictRoiView({
                   Annual Cost Leakage: Baseline vs. MedGrid (₹ Lakhs)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Non-financial clinical wins tracked separately: fewer patient-safety incidents, less staff phone-chasing, full auditability.
+                  Non-financial clinical wins tracked separately: fewer patient-safety incidents,
+                  less staff phone-chasing, full auditability.
                 </p>
               </div>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={roiChartData} margin={{ top: 10, right: 16, left: 0, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-                    <XAxis dataKey="category" tick={{ fontSize: 11, fill: '#475569' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#64748B' }} unit="L" width={45} />
-                    <Tooltip
-                      formatter={(value) => [`₹${value} Lakhs`, '']}
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#CBD5E1',
-                        borderRadius: '6px',
-                        fontSize: '12px',
-                        fontFamily: 'JetBrains Mono, monospace',
-                      }}
-                    />
-                    <Bar dataKey="Baseline" name="Pre-Pilot Baseline (₹L)" fill="#94A3B8" radius={[3, 3, 0, 0]} />
-                    <Bar dataKey="WithMedGrid" name="Post-MedGrid (₹L)" fill="#0F766E" radius={[3, 3, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
+              <AccessibleChartWrapper
+                title="Annual Cost Leakage: Baseline vs. MedGrid"
+                summary={`Estimated net annual benefit ${formatInr(roi.netBenefit)} on ₹${annualSpendCr.toFixed(1)} Cr annual spend with ~${roi.paybackMonths} months payback.`}
+                columns={[
+                  { header: 'Category', key: 'category' },
+                  { header: 'Pre-Pilot Baseline (₹L)', key: 'Baseline' },
+                  { header: 'Post-MedGrid (₹L)', key: 'WithMedGrid' },
+                ]}
+                rows={roiChartData}
+              >
+                <div className="h-64 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={roiChartData}
+                      margin={{ top: 10, right: 16, left: 0, bottom: 4 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                      <XAxis dataKey="category" tick={{ fontSize: 11, fill: '#475569' }} />
+                      <YAxis tick={{ fontSize: 11, fill: '#64748B' }} unit="L" width={45} />
+                      <Tooltip
+                        formatter={(value) => [`₹${value} Lakhs`, '']}
+                        contentStyle={{
+                          backgroundColor: '#FFFFFF',
+                          borderColor: '#CBD5E1',
+                          borderRadius: '6px',
+                          fontSize: '12px',
+                          fontFamily: 'JetBrains Mono, monospace',
+                        }}
+                      />
+                      <Bar
+                        dataKey="Baseline"
+                        name="Pre-Pilot Baseline (₹L)"
+                        fill="#94A3B8"
+                        radius={[3, 3, 0, 0]}
+                      />
+                      <Bar
+                        dataKey="WithMedGrid"
+                        name="Post-MedGrid (₹L)"
+                        fill="#0F766E"
+                        radius={[3, 3, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </AccessibleChartWrapper>
             </section>
           </div>
 
@@ -646,7 +696,8 @@ export function DistrictRoiView({
                   Auto-Generated Monthly Pharmacy Committee & District Executive Brief
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Synthesizes live district stockout risk, expiry wastage, and ₹ ROI numbers into a committee-ready summary.
+                  Synthesizes live district stockout risk, expiry wastage, and ₹ ROI numbers into a
+                  committee-ready summary.
                 </p>
               </div>
               <button

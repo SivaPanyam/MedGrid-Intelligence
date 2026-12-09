@@ -169,8 +169,7 @@ export const ROI_ASSUMPTIONS = {
   transferSavingsFormula:
     'max(0, ExpiryAvoidedUnits × UnitCost + TransferQty × UnitCost × EmergencyPremium% − RouteCost)',
   /** Human-readable procurement savings formula shown in UI tooltips. */
-  procurementSavingsFormula:
-    'max(0, OrderQty × RateContractPrice × EmergencyPremium%)',
+  procurementSavingsFormula: 'max(0, OrderQty × RateContractPrice × EmergencyPremium%)',
 } as const;
 
 /** Scenario multiplier presets for Medicine X sensitivity and Medicine Y outbreak stress tests. */

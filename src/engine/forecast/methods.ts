@@ -168,7 +168,14 @@ function solveLinearSystem(matrix: number[][], rhs: number[]): number[] | null {
 function designRow(t: number, isSpike: boolean): number[] {
   const annual = (2 * Math.PI * t) / 365;
   const weekly = (2 * Math.PI * t) / 7;
-  return [1, Math.sin(annual), Math.cos(annual), Math.sin(weekly), Math.cos(weekly), isSpike ? 1 : 0];
+  return [
+    1,
+    Math.sin(annual),
+    Math.cos(annual),
+    Math.sin(weekly),
+    Math.cos(weekly),
+    isSpike ? 1 : 0,
+  ];
 }
 
 /**
@@ -202,7 +209,10 @@ export function seasonalRegression(values: number[], spikeFlags?: boolean[]): Me
   if (!beta) return simpleExponentialSmoothing(values);
 
   const dot = (row: number[]) =>
-    Math.max(0, row.reduce((sum, x, idx) => sum + x * beta[idx], 0));
+    Math.max(
+      0,
+      row.reduce((sum, x, idx) => sum + x * beta[idx], 0)
+    );
 
   const fitted = values.map((_, t) => dot(designRow(t, Boolean(spikeFlags?.[t]))));
   const nextSpike = Boolean(spikeFlags?.[n - 1]);

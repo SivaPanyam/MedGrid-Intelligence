@@ -108,8 +108,8 @@ function aggregateInFlightQuantities(
     const stripped = propId.startsWith('exp-xfer-')
       ? propId.slice('exp-xfer-'.length)
       : propId.startsWith('xfer-')
-      ? propId.slice('xfer-'.length)
-      : null;
+        ? propId.slice('xfer-'.length)
+        : null;
 
     if (stripped) {
       const toIdx = stripped.indexOf('-to-');

@@ -79,10 +79,14 @@ export function WhyApprovalDrawer({
   onVerifyCount,
 }: WhyApprovalDrawerProps) {
   const [editedQty, setEditedQty] = useState<number>(0);
-  const [showRejectForm, setShowRejectForm] = useState<'rejected' | 'wrong_alert' | 'snoozed' | 'discrepancy' | null>(null);
+  const [showRejectForm, setShowRejectForm] = useState<
+    'rejected' | 'wrong_alert' | 'snoozed' | 'discrepancy' | null
+  >(null);
   const [reasonCode, setReasonCode] = useState(REJECTION_REASON_CODES[0]);
   const [note, setNote] = useState('');
-  const [discrepancyType, setDiscrepancyType] = useState<'Short Delivery' | 'Damaged' | 'Rejected at Dock'>('Short Delivery');
+  const [discrepancyType, setDiscrepancyType] = useState<
+    'Short Delivery' | 'Damaged' | 'Rejected at Dock'
+  >('Short Delivery');
   const [receivedGoodQty, setReceivedGoodQty] = useState<number>(0);
 
   // Verify count inline form state
@@ -95,6 +99,8 @@ export function WhyApprovalDrawer({
   const [briefingLoading, setBriefingLoading] = useState(false);
   const [briefingError, setBriefingError] = useState<string | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!proposal) return;
@@ -109,15 +115,36 @@ export function WhyApprovalDrawer({
     setCountedQty(proposal.quantity);
     setExpiryDays(120);
     setBatchNo(proposal.batchNo || '');
+    closeBtnRef.current?.focus();
     return () => {
       openerRef.current?.focus?.();
     };
   }, [proposal?.id, proposal?.quantity]);
 
-  // WP9 Keyboard shortcuts: Escape closes, 'a' approves pending transfer/PO, 'r' opens decline form
+  // Keyboard shortcuts + WCAG focus trap: Tab cycles inside drawer, Escape closes, 'a' approves, 'r' declines
   useEffect(() => {
     if (!proposal) return;
     const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab' && drawerRef.current) {
+        const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length > 0) {
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+            return;
+          }
+          if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+            return;
+          }
+        }
+        return;
+      }
       const tag = (e.target as HTMLElement | null)?.tagName;
       const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
       if (e.key === 'Escape') {
@@ -169,9 +196,7 @@ export function WhyApprovalDrawer({
       showRejectForm,
       reasonCode,
       note,
-      showRejectForm === 'discrepancy'
-        ? { type: discrepancyType, receivedGoodQty }
-        : undefined
+      showRejectForm === 'discrepancy' ? { type: discrepancyType, receivedGoodQty } : undefined
     );
     setShowRejectForm(null);
   };
@@ -180,26 +205,29 @@ export function WhyApprovalDrawer({
     proposal.tier === 1
       ? 'text-red-700'
       : proposal.tier === 2
-      ? 'text-amber-700'
-      : 'text-slate-600';
+        ? 'text-amber-700'
+        : 'text-slate-600';
 
   const statusColor =
     proposal.status === 'approved' || proposal.status === 'received'
       ? 'text-emerald-700'
       : proposal.status === 'dispatched'
-      ? 'text-teal-700'
-      : proposal.status === 'rejected' || proposal.status === 'discrepancy'
-      ? 'text-red-700'
-      : 'text-amber-700';
+        ? 'text-teal-700'
+        : proposal.status === 'rejected' || proposal.status === 'discrepancy'
+          ? 'text-red-700'
+          : 'text-amber-700';
 
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-slate-900/30 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
-      aria-label="Decision intelligence and approval drawer"
+      aria-labelledby="why-drawer-title"
     >
-      <div className="flex h-full w-full max-w-2xl flex-col border-l border-slate-200 bg-white shadow-xl">
+      <div
+        ref={drawerRef}
+        className="flex h-full w-full max-w-2xl flex-col border-l border-slate-200 bg-white shadow-xl"
+      >
         {/* Drawer Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
           <div className="min-w-0">
@@ -208,14 +236,20 @@ export function WhyApprovalDrawer({
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">{proposal.slaLabel}</span>
               <span aria-hidden="true">·</span>
-              <span className={`font-medium capitalize ${statusColor}`}>{proposal.status.replace('_', ' ')}</span>
+              <span className={`font-medium capitalize ${statusColor}`}>
+                {proposal.status.replace('_', ' ')}
+              </span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">Priority {proposal.priorityScore}</span>
             </div>
-            <h2 className="mt-1 text-lg font-semibold text-slate-900">{proposal.title}</h2>
+            <h2 id="why-drawer-title" className="mt-1 text-lg font-semibold text-slate-900">
+              {proposal.title}
+            </h2>
             <p className="text-sm text-slate-600">{proposal.subtitle}</p>
           </div>
           <button
+            ref={closeBtnRef}
+            type="button"
             onClick={onClose}
             aria-label="Close inspector"
             className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
@@ -235,7 +269,8 @@ export function WhyApprovalDrawer({
                   SLA Breached — Auto-Escalated to {proposal.approverName} ({proposal.approverRole})
                 </p>
                 <p className="mt-0.5 text-red-800">
-                  Response window ({proposal.slaHours}h) elapsed without decision. Immediate approval or escalation disposition required.
+                  Response window ({proposal.slaHours}h) elapsed without decision. Immediate
+                  approval or escalation disposition required.
                 </p>
               </div>
             </div>
@@ -245,7 +280,10 @@ export function WhyApprovalDrawer({
           {proposal.medicineId === 'med-x' && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
               <span className="text-slate-600">
-                <strong className="font-semibold text-slate-900">CMO Criticality Tier Control:</strong> Switch Medicine X tier to test 4h Fast Track vs. 24h SLA rules.
+                <strong className="font-semibold text-slate-900">
+                  CMO Criticality Tier Control:
+                </strong>{' '}
+                Switch Medicine X tier to test 4h Fast Track vs. 24h SLA rules.
               </span>
               <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-white p-0.5">
                 {([1, 2] as CriticalityTier[]).map((t) => (
@@ -274,7 +312,8 @@ export function WhyApprovalDrawer({
                   Plain-Language Decision Briefing
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Translates deterministic reason codes for {roleLabel} without modifying calculated quantities.
+                  Translates deterministic reason codes for {roleLabel} without modifying calculated
+                  quantities.
                 </p>
               </div>
               <button
@@ -296,7 +335,10 @@ export function WhyApprovalDrawer({
             )}
 
             {briefingError && (
-              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <div
+                role="alert"
+                className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"
+              >
                 <span className="font-semibold">AI Briefing unavailable:</span> {briefingError}{' '}
                 Deterministic calculations below remain fully auditable.
               </div>
@@ -306,7 +348,8 @@ export function WhyApprovalDrawer({
               <div className="space-y-3 border-t border-teal-200/70 pt-3 text-sm text-slate-700">
                 <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-teal-800">
                   <span>
-                    Source: {briefing.source === 'AI-written' ? 'AI-written (Verified)' : 'Template'}
+                    Source:{' '}
+                    {briefing.source === 'AI-written' ? 'AI-written (Verified)' : 'Template'}
                     {briefing.model ? ` · ${briefing.model}` : ''}
                   </span>
                 </div>
@@ -323,11 +366,14 @@ export function WhyApprovalDrawer({
                   </div>
                 </div>
                 <p className="text-xs text-red-700">
-                  <strong className="font-semibold">If no action taken:</strong> {briefing.noActionConsequence}
+                  <strong className="font-semibold">If no action taken:</strong>{' '}
+                  {briefing.noActionConsequence}
                 </p>
                 {briefing.decisionChecklist.length > 0 && (
                   <div className="border-t border-teal-200/70 pt-2">
-                    <p className="text-xs font-semibold text-slate-800">Approver Verification Checklist</p>
+                    <p className="text-xs font-semibold text-slate-800">
+                      Approver Verification Checklist
+                    </p>
                     <ul className="mt-1.5 space-y-1 text-xs text-slate-600">
                       {briefing.decisionChecklist.map((item, idx) => (
                         <li key={idx} className="flex items-start gap-2">
@@ -374,7 +420,8 @@ export function WhyApprovalDrawer({
               <div className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-3">
                 <dt className="text-xs font-medium text-slate-500">Approver & SLA</dt>
                 <dd className="sm:col-span-2 text-xs text-slate-700">
-                  <span className="font-medium text-slate-900">{proposal.approverName}</span> ({proposal.approverRole}) ·{' '}
+                  <span className="font-medium text-slate-900">{proposal.approverName}</span> (
+                  {proposal.approverRole}) ·{' '}
                   <span className="font-mono tabular-nums">{proposal.slaLabel}</span>
                 </dd>
               </div>
@@ -434,13 +481,17 @@ export function WhyApprovalDrawer({
                     {proposal.donorPreview.safetyLockPassed ? 'Protected' : 'Check'}
                   </p>
                   <p className="font-mono text-[11px] tabular-nums text-slate-500">
-                    Lock {proposal.donorPreview.hardLockMinUnits}u ({proposal.donorPreview.safetyStockUnits}u+{proposal.donorPreview.transitDemandUnits}u) · Target {proposal.donorPreview.targetUnits}u ({proposal.donorPreview.targetDays}d)
+                    Lock {proposal.donorPreview.hardLockMinUnits}u (
+                    {proposal.donorPreview.safetyStockUnits}u+
+                    {proposal.donorPreview.transitDemandUnits}u) · Target{' '}
+                    {proposal.donorPreview.targetUnits}u ({proposal.donorPreview.targetDays}d)
                   </p>
                 </div>
               </div>
               {proposal.savingsFormula && (
                 <p className="text-[11px] font-mono text-slate-500">
-                  Savings ₹{proposal.savingsInr.toLocaleString('en-IN')} · Formula: {proposal.savingsFormula}
+                  Savings ₹{proposal.savingsInr.toLocaleString('en-IN')} · Formula:{' '}
+                  {proposal.savingsFormula}
                 </p>
               )}
             </section>
@@ -454,7 +505,9 @@ export function WhyApprovalDrawer({
                 Clinician-Approved Therapeutic Alternatives (Early Doctor Alert)
               </h3>
               <p className="text-xs text-amber-800">
-                Replenishment lead time exceeds current runway. Treating departments ({med?.departments.join(', ')}) are notified of CMO-approved alternatives. <strong>MedGrid never substitutes automatically.</strong>
+                Replenishment lead time exceeds current runway. Treating departments (
+                {med?.departments.join(', ')}) are notified of CMO-approved alternatives.{' '}
+                <strong>MedGrid never substitutes automatically.</strong>
               </p>
               <ul className="list-disc pl-5 text-xs font-medium text-slate-800 space-y-1">
                 {proposal.substitutes.map((s) => (
@@ -469,7 +522,10 @@ export function WhyApprovalDrawer({
             <h3 className="text-sm font-semibold text-slate-900">Constraint Verification</h3>
             <div className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
               {proposal.constraints.map((c, idx) => (
-                <div key={idx} className="flex items-start justify-between gap-4 px-4 py-2.5 text-xs">
+                <div
+                  key={idx}
+                  className="flex items-start justify-between gap-4 px-4 py-2.5 text-xs"
+                >
                   <div className="flex items-start gap-2">
                     {c.passed ? (
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -481,7 +537,9 @@ export function WhyApprovalDrawer({
                       <p className="text-slate-500">{c.detail}</p>
                     </div>
                   </div>
-                  <span className={`font-medium shrink-0 ${c.passed ? 'text-emerald-700' : 'text-red-700'}`}>
+                  <span
+                    className={`font-medium shrink-0 ${c.passed ? 'text-emerald-700' : 'text-red-700'}`}
+                  >
                     {c.passed ? 'Passed' : 'Attention'}
                   </span>
                 </div>
@@ -492,9 +550,12 @@ export function WhyApprovalDrawer({
           {/* Verify Physical Count Inline Form */}
           {proposal.type === 'verify_count' && proposal.status === 'proposed' && (
             <section className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-3">
-              <h3 className="text-sm font-semibold text-slate-900">Submit Verified Physical Bin Count</h3>
+              <h3 className="text-sm font-semibold text-slate-900">
+                Submit Verified Physical Bin Count
+              </h3>
               <p className="text-xs text-slate-600">
-                Confirming actual stock at {targetFac?.shortName} raises Data Confidence to 99% and immediately unlocks safe redistribution or procurement matching.
+                Confirming actual stock at {targetFac?.shortName} raises Data Confidence to 99% and
+                immediately unlocks safe redistribution or procurement matching.
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
@@ -508,7 +569,9 @@ export function WhyApprovalDrawer({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700">Expiry (Days Left)</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    Expiry (Days Left)
+                  </label>
                   <input
                     type="number"
                     min={1}
@@ -530,7 +593,13 @@ export function WhyApprovalDrawer({
               </div>
               <button
                 onClick={() => {
-                  onVerifyCount(proposal.targetFacilityId, proposal.medicineId, countedQty, expiryDays, batchNo);
+                  onVerifyCount(
+                    proposal.targetFacilityId,
+                    proposal.medicineId,
+                    countedQty,
+                    expiryDays,
+                    batchNo
+                  );
                   onClose();
                 }}
                 className="rounded-md bg-teal-700 px-4 py-2 text-xs font-medium text-white hover:bg-teal-800 transition-colors"
@@ -548,10 +617,10 @@ export function WhyApprovalDrawer({
                   {showRejectForm === 'wrong_alert'
                     ? 'Mark Alert Wrong (Feeds Calibration Learning)'
                     : showRejectForm === 'discrepancy'
-                    ? 'Report Delivery Discrepancy (Triggers Failure Fallback)'
-                    : showRejectForm === 'snoozed'
-                    ? 'Snooze Recommendation'
-                    : 'Decline Proposal (Triggers Failure Fallback)'}
+                      ? 'Report Delivery Discrepancy (Triggers Failure Fallback)'
+                      : showRejectForm === 'snoozed'
+                        ? 'Snooze Recommendation'
+                        : 'Decline Proposal (Triggers Failure Fallback)'}
                 </h3>
                 <button
                   onClick={() => setShowRejectForm(null)}
@@ -563,11 +632,14 @@ export function WhyApprovalDrawer({
               {showRejectForm === 'discrepancy' && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700">Discrepancy Type</label>
+                    <label className="block text-xs font-medium text-slate-700">
+                      Discrepancy Type
+                    </label>
                     <select
                       value={discrepancyType}
                       onChange={(e) => {
-                        const t = e.target.value as 'Short Delivery' | 'Damaged' | 'Rejected at Dock';
+                        const t = e.target.value as
+                          'Short Delivery' | 'Damaged' | 'Rejected at Dock';
                         setDiscrepancyType(t);
                         if (t === 'Rejected at Dock') setReceivedGoodQty(0);
                       }}
@@ -588,19 +660,28 @@ export function WhyApprovalDrawer({
                       max={proposal.quantity}
                       value={receivedGoodQty}
                       onChange={(e) =>
-                        setReceivedGoodQty(Math.max(0, Math.min(proposal.quantity, Number(e.target.value))))
+                        setReceivedGoodQty(
+                          Math.max(0, Math.min(proposal.quantity, Number(e.target.value)))
+                        )
                       }
                       className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs tabular-nums text-slate-900 focus:border-teal-600 focus:outline-none"
                     />
                     <p className="mt-1 font-mono text-[11px] tabular-nums text-red-700">
-                      Shortfall triggering fallback: {Math.max(0, proposal.quantity - receivedGoodQty)} units
+                      Shortfall triggering fallback:{' '}
+                      {Math.max(0, proposal.quantity - receivedGoodQty)} units
                     </p>
                   </div>
                 </div>
               )}
               <div>
-                <label className="block text-xs font-medium text-slate-700">Reason Code</label>
+                <label
+                  htmlFor="reject-reason-code"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Reason Code
+                </label>
                 <select
+                  id="reject-reason-code"
                   value={reasonCode}
                   onChange={(e) => setReasonCode(e.target.value)}
                   className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
@@ -613,8 +694,14 @@ export function WhyApprovalDrawer({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Optional Operator Note</label>
+                <label
+                  htmlFor="reject-operator-note"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Optional Operator Note
+                </label>
                 <input
+                  id="reject-operator-note"
                   type="text"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
@@ -712,7 +799,8 @@ export function WhyApprovalDrawer({
           {proposal.type === 'transfer' && proposal.status === 'dispatched' && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-slate-600">
-                In transit ({proposal.routeWindow}). Confirm receipt at {targetFac?.shortName} or report discrepancy.
+                In transit ({proposal.routeWindow}). Confirm receipt at {targetFac?.shortName} or
+                report discrepancy.
               </p>
               <div className="flex items-center gap-2">
                 <button
@@ -741,7 +829,9 @@ export function WhyApprovalDrawer({
                 Status: <strong className="capitalize text-slate-900">{proposal.status}</strong>
                 {proposal.discrepancyType ? ` (${proposal.discrepancyType})` : ''}
                 {proposal.rejectionReason ? ` · ${proposal.rejectionReason}` : ''}
-                {donorFac && proposal.status === 'received' ? ` · Donor credits settled for ${donorFac.shortName}` : ''}
+                {donorFac && proposal.status === 'received'
+                  ? ` · Donor credits settled for ${donorFac.shortName}`
+                  : ''}
               </span>
               <button
                 onClick={onClose}

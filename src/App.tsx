@@ -5,6 +5,7 @@
 
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Menu, PlayCircle, X } from 'lucide-react';
+import { MotionConfig } from 'motion/react';
 import {
   DEMO_SCRIPT_STEPS,
   DemoWalkthroughBar,
@@ -139,6 +140,12 @@ function MedGridWorkspace() {
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFC] text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-md focus:bg-teal-700 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       <div className="hidden lg:flex">
         <SidebarNav
           activeView={activeView}
@@ -179,10 +186,7 @@ function MedGridWorkspace() {
               }}
             />
           </div>
-          <div
-            className="flex-1 bg-slate-900/30"
-            onClick={() => setMobileMenuOpen(false)}
-          />
+          <div className="flex-1 bg-slate-900/30" onClick={() => setMobileMenuOpen(false)} />
         </div>
       )}
 
@@ -246,7 +250,11 @@ function MedGridWorkspace() {
           />
         )}
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 focus:outline-none"
+        >
           <Suspense fallback={<ViewFallback />}>
             {activeView === 'overview' && (
               <OverviewView
@@ -387,14 +395,15 @@ function MedGridWorkspace() {
 
       {store.toast && (
         <div
-          role="status"
-          aria-live="polite"
+          role={store.toast.tone === 'crimson' ? 'alert' : 'status'}
+          aria-live={store.toast.tone === 'crimson' ? 'assertive' : 'polite'}
+          aria-atomic="true"
           className={`no-print fixed bottom-5 right-5 z-50 max-w-md rounded-lg border px-4 py-3 text-xs font-medium shadow-lg ${
             store.toast.tone === 'amber'
               ? 'border-amber-300 bg-amber-50 text-amber-950'
               : store.toast.tone === 'crimson'
-              ? 'border-red-300 bg-red-50 text-red-950'
-              : 'border-teal-300 bg-white text-slate-900'
+                ? 'border-red-300 bg-red-50 text-red-950'
+                : 'border-teal-300 bg-white text-slate-900'
           }`}
         >
           {store.toast.message}
@@ -406,8 +415,10 @@ function MedGridWorkspace() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <MedGridWorkspace />
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <MedGridWorkspace />
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

@@ -11,12 +11,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import type { EngineResult } from '../engine/supplyEngine';
-import type {
-  CreditLedgerEntry,
-  Facility,
-  Medicine,
-  ProposalItem,
-} from '../types/supply';
+import type { CreditLedgerEntry, Facility, Medicine, ProposalItem } from '../types/supply';
 import { downloadCsv, formatInrExact } from '../utils/format';
 
 interface ExpiryTransfersViewProps {
@@ -50,16 +45,15 @@ export function ExpiryTransfersView({
   onToggleShareable,
   onExecuteExpiryAction,
 }: ExpiryTransfersViewProps) {
-  const [statusFilter, setStatusFilter] = useState<'all' | 'proposed' | 'in_flight' | 'completed'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'proposed' | 'in_flight' | 'completed'>(
+    'all'
+  );
 
   const facilityMap = useMemo(
     () => Object.fromEntries(facilities.map((f) => [f.id, f])),
     [facilities]
   );
-  const medMap = useMemo(
-    () => Object.fromEntries(medicines.map((m) => [m.id, m])),
-    [medicines]
-  );
+  const medMap = useMemo(() => Object.fromEntries(medicines.map((m) => [m.id, m])), [medicines]);
 
   const transferProposals = useMemo(
     () => engine.proposals.filter((p) => p.type === 'transfer'),
@@ -68,9 +62,11 @@ export function ExpiryTransfersView({
 
   const filteredTransfers = useMemo(() => {
     return transferProposals.filter((t) => {
-      if (statusFilter === 'proposed') return t.status === 'proposed' || t.status === 'acknowledged';
+      if (statusFilter === 'proposed')
+        return t.status === 'proposed' || t.status === 'acknowledged';
       if (statusFilter === 'in_flight') return t.status === 'approved' || t.status === 'dispatched';
-      if (statusFilter === 'completed') return t.status === 'received' || t.status === 'rejected' || t.status === 'discrepancy';
+      if (statusFilter === 'completed')
+        return t.status === 'received' || t.status === 'rejected' || t.status === 'discrepancy';
       return true;
     });
   }, [transferProposals, statusFilter]);
@@ -107,7 +103,8 @@ export function ExpiryTransfersView({
               Inter-Facility Transfers & Execution Board
             </h2>
             <p className="text-xs text-slate-500">
-              Batched route windows, cold-chain verification, donor impact previews, and discrepancy fallback re-matching.
+              Batched route windows, cold-chain verification, donor impact previews, and discrepancy
+              fallback re-matching.
             </p>
           </div>
 
@@ -143,12 +140,12 @@ export function ExpiryTransfersView({
               prop.status === 'received'
                 ? 'text-emerald-700 font-semibold'
                 : prop.status === 'dispatched'
-                ? 'text-teal-700 font-semibold'
-                : prop.status === 'approved'
-                ? 'text-sky-700 font-semibold'
-                : prop.status === 'rejected' || prop.status === 'discrepancy'
-                ? 'text-red-700 font-semibold'
-                : 'text-amber-700 font-medium';
+                  ? 'text-teal-700 font-semibold'
+                  : prop.status === 'approved'
+                    ? 'text-sky-700 font-semibold'
+                    : prop.status === 'rejected' || prop.status === 'discrepancy'
+                      ? 'text-red-700 font-semibold'
+                      : 'text-amber-700 font-medium';
 
             return (
               <div
@@ -161,7 +158,9 @@ export function ExpiryTransfersView({
                     <span aria-hidden="true">·</span>
                     <span>Tier {prop.tier}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">{prop.routeWindow || 'District Van'}</span>
+                    <span className="font-mono tabular-nums">
+                      {prop.routeWindow || 'District Van'}
+                    </span>
                     {med?.coldChain && (
                       <>
                         <span aria-hidden="true">·</span>
@@ -178,7 +177,9 @@ export function ExpiryTransfersView({
 
                   <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
                     <span>{med?.name}</span>
-                    <span className="font-mono text-teal-800 tabular-nums">({prop.quantity} units)</span>
+                    <span className="font-mono text-teal-800 tabular-nums">
+                      ({prop.quantity} units)
+                    </span>
                     <span className="text-slate-400">·</span>
                     <span className="font-normal text-slate-700 inline-flex items-center gap-1.5">
                       {donor?.shortName}
@@ -189,7 +190,11 @@ export function ExpiryTransfersView({
 
                   {prop.donorPreview && (
                     <p className="font-mono text-[11px] tabular-nums text-slate-500">
-                      Donor cover: {prop.donorPreview.beforeDaysOfCover}d → {prop.donorPreview.afterDaysOfCover}d (Spike safe: {prop.donorPreview.afterCoverUnderSpikeDays}d) · Earns +{prop.donorPreview.creditsEarned} credits · Saves {formatInrExact(prop.savingsInr)}
+                      Donor cover: {prop.donorPreview.beforeDaysOfCover}d →{' '}
+                      {prop.donorPreview.afterDaysOfCover}d (Spike safe:{' '}
+                      {prop.donorPreview.afterCoverUnderSpikeDays}d) · Earns +
+                      {prop.donorPreview.creditsEarned} credits · Saves{' '}
+                      {formatInrExact(prop.savingsInr)}
                     </p>
                   )}
                 </div>
@@ -239,7 +244,8 @@ export function ExpiryTransfersView({
               Logistics Batched Route Manifests
             </h2>
             <p className="text-xs text-slate-500">
-              Approved transfers from the same donor and route window are consolidated into a single district van manifest with cold-chain and controlled-escort verification.
+              Approved transfers from the same donor and route window are consolidated into a single
+              district van manifest with cold-chain and controlled-escort verification.
             </p>
           </div>
           <span className="font-mono text-xs tabular-nums text-slate-500">
@@ -249,7 +255,8 @@ export function ExpiryTransfersView({
 
         {engine.routeManifests.length === 0 ? (
           <div className="px-5 py-6 text-xs text-slate-500">
-            Approve one or more inter-facility transfer proposals above to generate batched district route manifests for dispatch and CSV export.
+            Approve one or more inter-facility transfer proposals above to generate batched district
+            route manifests for dispatch and CSV export.
           </div>
         ) : (
           <div className="divide-y divide-slate-200">
@@ -265,7 +272,17 @@ export function ExpiryTransfersView({
               const handleExportManifest = () => {
                 downloadCsv(
                   `${manifest.id.toLowerCase()}_manifest.csv`,
-                  ['Manifest ID', 'Route Window', 'Origin', 'Destination', 'Medicine', 'Quantity', 'Cold Chain', 'Controlled', 'Status'],
+                  [
+                    'Manifest ID',
+                    'Route Window',
+                    'Origin',
+                    'Destination',
+                    'Medicine',
+                    'Quantity',
+                    'Cold Chain',
+                    'Controlled',
+                    'Status',
+                  ],
                   manifestTransfers.map((t) => {
                     const m = medMap[t.medicineId];
                     return [
@@ -299,8 +316,8 @@ export function ExpiryTransfersView({
                           manifest.status === 'In Transit'
                             ? 'text-teal-700'
                             : manifest.status === 'Delivered'
-                            ? 'text-emerald-700'
-                            : 'text-sky-700'
+                              ? 'text-emerald-700'
+                              : 'text-sky-700'
                         }`}
                       >
                         {manifest.status}
@@ -308,13 +325,17 @@ export function ExpiryTransfersView({
                       {manifest.coldChainRequired && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-medium text-sky-800">Cold-Chain 2–8°C Verified</span>
+                          <span className="font-medium text-sky-800">
+                            Cold-Chain 2–8°C Verified
+                          </span>
                         </>
                       )}
                       {manifest.controlledEscortRequired && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-medium text-amber-800">Controlled Escort Required</span>
+                          <span className="font-medium text-amber-800">
+                            Controlled Escort Required
+                          </span>
                         </>
                       )}
                     </div>
@@ -322,7 +343,8 @@ export function ExpiryTransfersView({
                       {origin?.shortName} → {destNames}
                     </p>
                     <p className="font-mono text-[11px] tabular-nums text-slate-500">
-                      {manifest.transferIds.length} stop(s) · {manifest.totalUnits} total units · Est. van cost {formatInrExact(manifest.estimatedTransportCostInr)}
+                      {manifest.transferIds.length} stop(s) · {manifest.totalUnits} total units ·
+                      Est. van cost {formatInrExact(manifest.estimatedTransportCostInr)}
                     </p>
                   </div>
 
@@ -363,7 +385,9 @@ export function ExpiryTransfersView({
             Batch-Level FEFO Expiry Watchlist & Action Ladder
           </h2>
           <p className="text-xs text-slate-500">
-            Simulated batch-by-batch in First-Expiry-First-Out order. Action ladder: (1) FEFO re-sequence → (2) Transfer → (3) Supplier return → (4) Programme use → (5) Documented write-off.
+            Simulated batch-by-batch in First-Expiry-First-Out order. Action ladder: (1) FEFO
+            re-sequence → (2) Transfer → (3) Supplier return → (4) Programme use → (5) Documented
+            write-off.
           </p>
         </div>
         <div className="overflow-x-auto">
@@ -416,7 +440,9 @@ export function ExpiryTransfersView({
                     </td>
                     <td className="px-4 py-3">
                       <div className="font-medium text-teal-800">{item.recommendedStepLabel}</div>
-                      <div className="text-[11px] text-slate-500 max-w-xs">{item.actionLadderDetail}</div>
+                      <div className="text-[11px] text-slate-500 max-w-xs">
+                        {item.actionLadderDetail}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-right">
                       {item.resolvedAction ? (
@@ -464,7 +490,9 @@ export function ExpiryTransfersView({
                             onClick={() =>
                               onExecuteExpiryAction(
                                 item.batchId,
-                                item.expiryDaysFromNow <= 14 ? 'documented_writeoff' : 'programme_use',
+                                item.expiryDaysFromNow <= 14
+                                  ? 'documented_writeoff'
+                                  : 'programme_use',
                                 item.atRiskUnits,
                                 item.atRiskValueInr
                               )
@@ -502,10 +530,12 @@ export function ExpiryTransfersView({
                       {fac?.shortName} · {med?.name}
                     </p>
                     <p className="mt-0.5 font-mono text-[11px] tabular-nums text-sky-800">
-                      {ov.daysOfCover}d cover ({ov.usableStock}u) · Capital tied up: {formatInrExact(ov.overstockCapitalInr)}
+                      {ov.daysOfCover}d cover ({ov.usableStock}u) · Capital tied up:{' '}
+                      {formatInrExact(ov.overstockCapitalInr)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      Expires in {ov.earliestExpiryDays}d (0 expiry risk) — reduce next cycle indent.
+                      Expires in {ov.earliestExpiryDays}d (0 expiry risk) — reduce next cycle
+                      indent.
                     </p>
                   </div>
                 );
@@ -524,7 +554,8 @@ export function ExpiryTransfersView({
               Donor Transfer Credit Ledger (Section 7.5)
             </h3>
             <p className="text-xs text-slate-500">
-              Donors earn priority credits for every approved transfer—redeemable during future shortages or settled by district funds.
+              Donors earn priority credits for every approved transfer—redeemable during future
+              shortages or settled by district funds.
             </p>
           </div>
 
@@ -541,17 +572,24 @@ export function ExpiryTransfersView({
 
           <div className="divide-y divide-slate-200 max-h-64 overflow-y-auto">
             {credits.map((c) => (
-              <div key={c.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs">
+              <div
+                key={c.id}
+                className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs"
+              >
                 <div>
                   <p className="font-medium text-slate-900">
-                    {facilityMap[c.donorFacilityId]?.shortName} → {facilityMap[c.receiverFacilityId]?.shortName}
+                    {facilityMap[c.donorFacilityId]?.shortName} →{' '}
+                    {facilityMap[c.receiverFacilityId]?.shortName}
                   </p>
                   <p className="text-[11px] text-slate-500">
-                    {medMap[c.medicineId]?.name} · {c.units}u ({formatInrExact(c.valueInr)}) · {c.timestamp}
+                    {medMap[c.medicineId]?.name} · {c.units}u ({formatInrExact(c.valueInr)}) ·{' '}
+                    {c.timestamp}
                   </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="font-mono font-semibold tabular-nums text-emerald-700">+{c.credits} cr</p>
+                  <p className="font-mono font-semibold tabular-nums text-emerald-700">
+                    +{c.credits} cr
+                  </p>
                   <p className="text-[11px] text-slate-500">{c.status}</p>
                 </div>
               </div>
@@ -567,12 +605,16 @@ export function ExpiryTransfersView({
               Shareability & Programme Restriction Locks
             </h3>
             <p className="text-xs text-slate-500">
-              Facilities can lock restricted programme items (e.g., NTEP Anti-TB) so the optimiser never proposes outbound transfers.
+              Facilities can lock restricted programme items (e.g., NTEP Anti-TB) so the optimiser
+              never proposes outbound transfers.
             </p>
           </div>
           <div className="divide-y divide-slate-200 max-h-80 overflow-y-auto">
             {medicines.slice(0, 9).map((m) => (
-              <div key={m.id} className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs">
+              <div
+                key={m.id}
+                className="flex items-center justify-between gap-3 px-5 py-2.5 text-xs"
+              >
                 <div className="min-w-0">
                   <p className="font-medium text-slate-900 truncate">{m.name}</p>
                   <p className="text-[11px] text-slate-500 truncate">

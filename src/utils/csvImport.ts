@@ -34,7 +34,10 @@ export interface ConsumptionCsvValidationResult {
 }
 
 function normalizeHeader(h: string): string {
-  return h.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return h
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
 }
 
 function parseBool(raw: unknown, defaultVal: boolean): boolean {
@@ -128,10 +131,7 @@ export function parseAndValidateBatchesCsv(
       1,
       Math.round(Number(raw.shelf_life_total_days || 365) || 365)
     );
-    const lastUpdatedDaysAgo = Math.max(
-      0,
-      Math.round(Number(raw.last_updated_days_ago || 0) || 0)
-    );
+    const lastUpdatedDaysAgo = Math.max(0, Math.round(Number(raw.last_updated_days_ago || 0) || 0));
     const recordedVsCountedMismatchPct = Math.max(
       0,
       Math.min(100, Number(raw.mismatch_pct || raw.recorded_vs_counted_mismatch_pct || 0) || 0)
@@ -239,7 +239,10 @@ export function parseAndValidateConsumptionCsv(
       pushErr('date', `Invalid ISO date '${date}' (expected YYYY-MM-DD)`);
     }
     if (!Number.isFinite(dispensed) || dispensed < 0) {
-      pushErr('dispensed', `Dispensed must be a non-negative number (got '${raw.dispensed ?? ''}')`);
+      pushErr(
+        'dispensed',
+        `Dispensed must be a non-negative number (got '${raw.dispensed ?? ''}')`
+      );
     }
 
     const dupKey = `${facilityId}::${medicineId}::${date}`;

@@ -120,7 +120,8 @@ export function rollingOriginBacktest(
       ? Number((residuals.reduce((s, r) => s + Math.abs(r), 0) / residuals.length).toFixed(3))
       : 0;
 
-  const meanRes = residuals.length > 0 ? residuals.reduce((s, r) => s + r, 0) / residuals.length : 0;
+  const meanRes =
+    residuals.length > 0 ? residuals.reduce((s, r) => s + r, 0) / residuals.length : 0;
   const variance =
     residuals.length > 1
       ? residuals.reduce((s, r) => s + (r - meanRes) ** 2, 0) / (residuals.length - 1)

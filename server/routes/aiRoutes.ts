@@ -67,7 +67,8 @@ export function createAiRouter(db: Database.Database, aiService: AiService): Rou
       }
 
       const med = persisted.medicines.find((m) => m.id === proposal.medicineId);
-      const targetForecast = engine.forecastMap[`${proposal.targetFacilityId}:${proposal.medicineId}`];
+      const targetForecast =
+        engine.forecastMap[`${proposal.targetFacilityId}:${proposal.medicineId}`];
       const donorForecast = proposal.donorFacilityId
         ? engine.forecastMap[`${proposal.donorFacilityId}:${proposal.medicineId}`]
         : undefined;

@@ -21,7 +21,11 @@ export function nowTimestamp(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: Array<Array<string | number>>
+) {
   const escape = (val: string | number) => {
     const str = String(val ?? '');
     if (str.includes(',') || str.includes('"') || str.includes('\n')) {

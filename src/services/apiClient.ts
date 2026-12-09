@@ -56,7 +56,13 @@ export interface AuditVerifyResult {
 
 export async function switchDemoRole(role: RoleId): Promise<{
   token: string;
-  user: { id: string; username: string; displayName: string; role: RoleId; facilityId: string | null };
+  user: {
+    id: string;
+    username: string;
+    displayName: string;
+    role: RoleId;
+    facilityId: string | null;
+  };
 }> {
   const res = await fetch('/api/auth/demo-switch', {
     method: 'POST',

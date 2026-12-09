@@ -118,9 +118,7 @@ describe('WP4 Golden Baseline Scenarios', () => {
     const totalTransferQty = yTransfers.reduce((s, p) => s + p.quantity, 0);
     expect(totalTransferQty).toBe(10);
 
-    const yProc = res.proposals.find(
-      (p) => p.medicineId === 'med-y' && p.type === 'procurement'
-    );
+    const yProc = res.proposals.find((p) => p.medicineId === 'med-y' && p.type === 'procurement');
     expect(yProc).toBeDefined();
     expect(yProc!.quantity).toBeGreaterThanOrEqual(25);
   });
@@ -211,7 +209,8 @@ describe('WP4 Golden Baseline Scenarios', () => {
     );
 
     const medXActions = res.proposals.filter(
-      (p) => p.medicineId === 'med-x' && p.id !== 'xfer-fac-b-to-fac-a-med-x' && p.status !== 'rejected'
+      (p) =>
+        p.medicineId === 'med-x' && p.id !== 'xfer-fac-b-to-fac-a-med-x' && p.status !== 'rejected'
     );
     // Fallback should generate either an alternative donor transfer or residual procurement for fac-a
     expect(medXActions.length).toBeGreaterThan(0);

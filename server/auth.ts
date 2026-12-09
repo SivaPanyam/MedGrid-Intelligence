@@ -55,14 +55,51 @@ const PERMISSION_MATRIX: Record<PermissionAction, RoleId[]> = {
   expiry_action: ['pharmacist', 'donor_manager', 'procurement', 'cmo', 'rural_phc', 'admin'],
   clinical_governance: ['cmo', 'admin'],
   data_import: ['pharmacist', 'procurement', 'district_official', 'rural_phc', 'admin'],
-  reset_simulation: ['pharmacist', 'donor_manager', 'procurement', 'cmo', 'logistics', 'district_official', 'rural_phc', 'admin'],
+  reset_simulation: ['donor_manager', 'procurement', 'cmo', 'district_official', 'admin'],
 };
 
-const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
+/** High-privilege roles that can NEVER be assumed via passwordless demo-switch. */
+export const BLOCKED_DEMO_SWITCH_ROLES: ReadonlySet<RoleId> = new Set(['admin', 'cmo']);
 
-function getJwtSecret(): string {
+const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
+
+/**
+ * Resolves the JWT signing secret.
+ * In production, fails fast when JWT_SECRET is absent or shorter than 16 characters.
+ * In development/test, falls back to an in-memory 32-byte random secret.
+ */
+export function getJwtSecret(): string {
   const configured = process.env.JWT_SECRET?.trim();
-  return configured && configured.length >= 16 ? configured : EPHEMERAL_FALLBACK_SECRET;
+  if (configured && configured.length >= 16) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'JWT_SECRET environment variable (>= 16 characters) is required when NODE_ENV=production.'
+    );
+  }
+  return EPHEMERAL_DEV_SECRET;
+}
+
+/** Validates JWT secret configuration at server boot so misconfigured production deploys fail fast. */
+export function assertJwtSecretReady(): void {
+  getJwtSecret();
+}
+
+/**
+ * Determines whether /api/auth/demo-switch is active.
+ * - Production: OFF by default; requires explicit opt-in via DEMO_MODE=true.
+ * - Development/test: ON unless explicitly disabled via DEMO_MODE=false.
+ */
+export function isDemoSwitchEnabled(): boolean {
+  if (process.env.NODE_ENV === 'production') {
+    return process.env.DEMO_MODE === 'true';
+  }
+  return process.env.DEMO_MODE !== 'false';
+}
+
+export function isRoleBlockedFromDemoSwitch(role: RoleId): boolean {
+  return BLOCKED_DEMO_SWITCH_ROLES.has(role);
 }
 
 export function hashPassword(password: string): string {

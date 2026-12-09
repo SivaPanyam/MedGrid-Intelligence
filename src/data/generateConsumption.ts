@@ -81,8 +81,7 @@ export function generateSeriesFromSpec(
   for (let i = 0; i < n; i++) {
     const daysAgo = n - 1 - i;
     const dayOfWeek = i % 7;
-    const seasonal =
-      1 + spec.seasonalAmplitude * Math.sin((2 * Math.PI * i) / 365 - Math.PI / 3);
+    const seasonal = 1 + spec.seasonalAmplitude * Math.sin((2 * Math.PI * i) / 365 - Math.PI / 3);
     const weekly = spec.weeklyPattern[dayOfWeek] ?? 1.0;
     const trend = spec.trendPerDay * (i - n / 2);
 
@@ -110,10 +109,10 @@ export function generateSeriesFromSpec(
       dispensed = 0;
     } else {
       // Scale non-zero days up by 1/(1 - zeroRate) so the overall mean equals spec.level
-      const nonZeroBase = spec.zeroRate > 0 && spec.zeroRate < 0.95
-        ? spec.level / (1 - spec.zeroRate)
-        : spec.level;
-      const raw = (nonZeroBase + trend) * seasonal * weekly * spikeMult + u * nonZeroBase * noiseFactor;
+      const nonZeroBase =
+        spec.zeroRate > 0 && spec.zeroRate < 0.95 ? spec.level / (1 - spec.zeroRate) : spec.level;
+      const raw =
+        (nonZeroBase + trend) * seasonal * weekly * spikeMult + u * nonZeroBase * noiseFactor;
       dispensed = Math.max(0, Number(raw.toFixed(2)));
     }
 
@@ -162,35 +161,118 @@ function makeSpec(
  */
 export const SEED_CONSUMPTION_SPECS: ConsumptionGeneratorSpec[] = [
   // Medicine X (Insulin Glargine 100 IU — steady chronic demand; low noise so SES fits near exact worked-example levels)
-  makeSpec('fac-a', 'med-x', 1.25, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.01, noiseScale: 0.06 }),
-  makeSpec('fac-b', 'med-x', 2.0, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.01, noiseScale: 0.06 }),
-  makeSpec('fac-c', 'med-x', 1.0, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.01, noiseScale: 0.06 }),
-  makeSpec('fac-d', 'med-x', 1.5, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.01, noiseScale: 0.06 }),
-  makeSpec('fac-e', 'med-x', 0.5, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.01, noiseScale: 0.08 }),
+  makeSpec('fac-a', 'med-x', 1.25, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.01,
+    noiseScale: 0.06,
+  }),
+  makeSpec('fac-b', 'med-x', 2.0, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.01,
+    noiseScale: 0.06,
+  }),
+  makeSpec('fac-c', 'med-x', 1.0, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.01,
+    noiseScale: 0.06,
+  }),
+  makeSpec('fac-d', 'med-x', 1.5, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.01,
+    noiseScale: 0.06,
+  }),
+  makeSpec('fac-e', 'med-x', 0.5, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.01,
+    noiseScale: 0.08,
+  }),
 
   // Medicine Y (Co-Amoxiclav 625mg — steady baseline + mild seasonal)
-  makeSpec('fac-a', 'med-y', 2.0, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.03, noiseScale: 0.08 }),
-  makeSpec('fac-b', 'med-y', 1.0, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.03, noiseScale: 0.08 }),
-  makeSpec('fac-c', 'med-y', 1.5, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.03, noiseScale: 0.08 }),
-  makeSpec('fac-d', 'med-y', 1.8, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.03, noiseScale: 0.08 }),
-  makeSpec('fac-e', 'med-y', 1.2, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.03, noiseScale: 0.08 }),
+  makeSpec('fac-a', 'med-y', 2.0, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.03,
+    noiseScale: 0.08,
+  }),
+  makeSpec('fac-b', 'med-y', 1.0, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.03,
+    noiseScale: 0.08,
+  }),
+  makeSpec('fac-c', 'med-y', 1.5, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.03,
+    noiseScale: 0.08,
+  }),
+  makeSpec('fac-d', 'med-y', 1.8, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.03,
+    noiseScale: 0.08,
+  }),
+  makeSpec('fac-e', 'med-y', 1.2, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.03,
+    noiseScale: 0.08,
+  }),
 
   // Medicine Z (Metformin SR 500mg — chronic NCD steady dispensing)
-  makeSpec('fac-a', 'med-z', 1.0, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.02, noiseScale: 0.07 }),
-  makeSpec('fac-b', 'med-z', 1.5, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.02, noiseScale: 0.07 }),
-  makeSpec('fac-c', 'med-z', 2.0, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.02, noiseScale: 0.07 }),
-  makeSpec('fac-d', 'med-z', 1.2, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.02, noiseScale: 0.07 }),
-  makeSpec('fac-e', 'med-z', 1.0, { weeklyPattern: FLAT_WEEKLY, seasonalAmplitude: 0.02, noiseScale: 0.07 }),
+  makeSpec('fac-a', 'med-z', 1.0, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.02,
+    noiseScale: 0.07,
+  }),
+  makeSpec('fac-b', 'med-z', 1.5, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.02,
+    noiseScale: 0.07,
+  }),
+  makeSpec('fac-c', 'med-z', 2.0, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.02,
+    noiseScale: 0.07,
+  }),
+  makeSpec('fac-d', 'med-z', 1.2, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.02,
+    noiseScale: 0.07,
+  }),
+  makeSpec('fac-e', 'med-z', 1.0, {
+    weeklyPattern: FLAT_WEEKLY,
+    seasonalAmplitude: 0.02,
+    noiseScale: 0.07,
+  }),
 
   // Snake Antivenom (Genuine >60% zero-demand days -> Level 2 Croston SBA selected from data!)
-  makeSpec('fac-a', 'med-antivenom', 0.8, { zeroRate: 0.65, seasonalAmplitude: 0.25, noiseScale: 0.22 }),
-  makeSpec('fac-b', 'med-antivenom', 0.6, { zeroRate: 0.68, seasonalAmplitude: 0.25, noiseScale: 0.22 }),
-  makeSpec('fac-c', 'med-antivenom', 1.0, { zeroRate: 0.62, seasonalAmplitude: 0.28, noiseScale: 0.24 }),
-  makeSpec('fac-d', 'med-antivenom', 0.5, { zeroRate: 0.70, seasonalAmplitude: 0.22, noiseScale: 0.22 }),
-  makeSpec('fac-e', 'med-antivenom', 0.4, { zeroRate: 0.72, seasonalAmplitude: 0.22, noiseScale: 0.22 }),
+  makeSpec('fac-a', 'med-antivenom', 0.8, {
+    zeroRate: 0.65,
+    seasonalAmplitude: 0.25,
+    noiseScale: 0.22,
+  }),
+  makeSpec('fac-b', 'med-antivenom', 0.6, {
+    zeroRate: 0.68,
+    seasonalAmplitude: 0.25,
+    noiseScale: 0.22,
+  }),
+  makeSpec('fac-c', 'med-antivenom', 1.0, {
+    zeroRate: 0.62,
+    seasonalAmplitude: 0.28,
+    noiseScale: 0.24,
+  }),
+  makeSpec('fac-d', 'med-antivenom', 0.5, {
+    zeroRate: 0.7,
+    seasonalAmplitude: 0.22,
+    noiseScale: 0.22,
+  }),
+  makeSpec('fac-e', 'med-antivenom', 0.4, {
+    zeroRate: 0.72,
+    seasonalAmplitude: 0.22,
+    noiseScale: 0.22,
+  }),
 
   // Adrenaline (Emergency ICU — steady + occasional spikes)
-  makeSpec('fac-a', 'med-adrenaline', 3.0, { noiseScale: 0.18, spikeWindows: [{ startDaysAgo: 40, durationDays: 4, multiplier: 1.5 }] }),
+  makeSpec('fac-a', 'med-adrenaline', 3.0, {
+    noiseScale: 0.18,
+    spikeWindows: [{ startDaysAgo: 40, durationDays: 4, multiplier: 1.5 }],
+  }),
   makeSpec('fac-b', 'med-adrenaline', 3.5, { noiseScale: 0.18 }),
   makeSpec('fac-c', 'med-adrenaline', 0.8, { noiseScale: 0.2 }),
   makeSpec('fac-d', 'med-adrenaline', 1.5, { noiseScale: 0.18 }),
@@ -232,10 +314,14 @@ export const SEED_CONSUMPTION_SPECS: ConsumptionGeneratorSpec[] = [
   makeSpec('fac-e', 'med-enoxaparin', 0.4, { historyDays: 28, noiseScale: 0.22 }),
 
   // ORS (Strong monsoon seasonal wave -> Level 3 Seasonal Regression evaluated on backtest!)
-  makeSpec('fac-a', 'med-ors', 5.0, { seasonalAmplitude: 0.42, noiseScale: 0.12, spikeWindows: [{ startDaysAgo: 70, durationDays: 10, multiplier: 1.45 }] }),
-  makeSpec('fac-b', 'med-ors', 4.5, { seasonalAmplitude: 0.40, noiseScale: 0.12 }),
+  makeSpec('fac-a', 'med-ors', 5.0, {
+    seasonalAmplitude: 0.42,
+    noiseScale: 0.12,
+    spikeWindows: [{ startDaysAgo: 70, durationDays: 10, multiplier: 1.45 }],
+  }),
+  makeSpec('fac-b', 'med-ors', 4.5, { seasonalAmplitude: 0.4, noiseScale: 0.12 }),
   makeSpec('fac-c', 'med-ors', 3.5, { seasonalAmplitude: 0.44, noiseScale: 0.14 }),
-  makeSpec('fac-d', 'med-ors', 3.0, { seasonalAmplitude: 0.40, noiseScale: 0.14 }),
+  makeSpec('fac-d', 'med-ors', 3.0, { seasonalAmplitude: 0.4, noiseScale: 0.14 }),
   makeSpec('fac-e', 'med-ors', 2.5, { seasonalAmplitude: 0.38, noiseScale: 0.14 }),
 
   // Amlodipine

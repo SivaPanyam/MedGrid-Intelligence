@@ -126,7 +126,9 @@ export function computeMedicineXSensitivity(params: {
       note = `B consumes its remaining ${Math.max(0, (bFc?.usableStock ?? 0) - transferBtoA)} units inside ${bFc?.earliestExpiryDays ?? 30} days — no secondary expiry offer needed.`;
     } else if (primaryXfer?.fastTrackEligible) {
       note = `A runway is ${aFc?.daysOfCover ?? 0}d — auto-escalates to 4h Tier-1 fast track (${
-        expiryOffer ? `+${expiryOffer.quantity}u expiry offer to ${absorberShort}` : 'monitor remaining expiry'
+        expiryOffer
+          ? `+${expiryOffer.quantity}u expiry offer to ${absorberShort}`
+          : 'monitor remaining expiry'
       }).`;
     } else if (afterAllAtRisk >= 30) {
       note = `${afterAllAtRisk}u remain at expiry risk after secondary offer — expand absorber network or initiate supplier return.`;

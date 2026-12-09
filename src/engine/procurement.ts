@@ -1,8 +1,4 @@
-import {
-  ROI_ASSUMPTIONS,
-  getTierConfig,
-  type GovernanceDirectory,
-} from '../config/constants';
+import { ROI_ASSUMPTIONS, getTierConfig, type GovernanceDirectory } from '../config/constants';
 import type {
   BudgetAllocation,
   Facility,
@@ -82,8 +78,7 @@ export function planResidualProcurement(input: ProcurementInput): ProcurementOut
     .join(', ');
 
   // Dynamic budget pool check against remaining ceiling
-  const pool =
-    budgets.find((b) => b.id === governance.defaultBudgetPoolId) ||
+  const pool = budgets.find((b) => b.id === governance.defaultBudgetPoolId) ||
     budgets[0] || {
       id: 'default-pool',
       scope: 'Procurement Budget Pool',
@@ -103,16 +98,12 @@ export function planResidualProcurement(input: ProcurementInput): ProcurementOut
   const facilityConfidences = residualGaps.map(
     (g) => forecastMap[`${g.facilityId}:${med.id}`]?.dataConfidencePct ?? 75
   );
-  const minFacConfidence =
-    facilityConfidences.length > 0 ? Math.min(...facilityConfidences) : 75;
+  const minFacConfidence = facilityConfidences.length > 0 ? Math.min(...facilityConfidences) : 75;
   const leadTimeSpreadPenalty = Math.max(
     0,
     Math.round((supplier.leadTimeP90Days - supplier.leadTimeMeanDays) * 1.5)
   );
-  const derivedConfidencePct = Math.max(
-    55,
-    Math.min(99, minFacConfidence - leadTimeSpreadPenalty)
-  );
+  const derivedConfidencePct = Math.max(55, Math.min(99, minFacConfidence - leadTimeSpreadPenalty));
 
   const nonShareableBlocked = !med.shareable || nonShareableDonorNames.length > 0;
   const transferTooExpensive = Boolean(economicsBlock);
@@ -127,8 +118,7 @@ export function planResidualProcurement(input: ProcurementInput): ProcurementOut
     ...(!budgetCheckPassed ? ['BUDGET_CEILING_EXCEEDED'] : []),
   ];
 
-  const urgency =
-    minRunway <= 5 ? 3.1 : minRunway <= supplier.leadTimeP90Days ? 2.4 : 1.6;
+  const urgency = minRunway <= 5 ? 3.1 : minRunway <= supplier.leadTimeP90Days ? 2.4 : 1.6;
   const priorityScore = Number(
     (tierCfg.weight * urgency * 1.45 * overrides.alertWeightMultiplier).toFixed(1)
   );
@@ -155,10 +145,10 @@ export function planResidualProcurement(input: ProcurementInput): ProcurementOut
         med.nonShareableReason || 'non-shareable programme restrictions'
       }. Residual gap of ${totalRawGap.toFixed(1)} units routed to contracted indent.`
     : economicsBlock
-    ? `Inter-facility transfer cost from ${economicsBlock.donorShortName} (₹${economicsBlock.transferCostInr.toLocaleString('en-IN')}) exceeds direct purchase equivalent (₹${economicsBlock.purchaseCostInr.toLocaleString('en-IN')}). Transfer-vs-Buy rule selects rate-contract procurement.`
-    : `Redistribution cannot close the full network gap (${totalRawGap.toFixed(1)} residual units across ${residualGaps.length} facilit${
-        residualGaps.length > 1 ? 'ies' : 'y'
-      }). Consolidating into 1 order meets MOQ (${supplier.moq}) at rate-contract price ₹${supplier.rateContractPriceInr}/unit.`;
+      ? `Inter-facility transfer cost from ${economicsBlock.donorShortName} (₹${economicsBlock.transferCostInr.toLocaleString('en-IN')}) exceeds direct purchase equivalent (₹${economicsBlock.purchaseCostInr.toLocaleString('en-IN')}). Transfer-vs-Buy rule selects rate-contract procurement.`
+      : `Redistribution cannot close the full network gap (${totalRawGap.toFixed(1)} residual units across ${residualGaps.length} facilit${
+          residualGaps.length > 1 ? 'ies' : 'y'
+        }). Consolidating into 1 order meets MOQ (${supplier.moq}) at rate-contract price ₹${supplier.rateContractPriceInr}/unit.`;
 
   const proposal: ProposalItem = {
     id: propId,

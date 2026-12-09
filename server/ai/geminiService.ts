@@ -260,11 +260,7 @@ export function createAiService(options?: {
   const timeoutMs = options?.timeoutMs ?? GEMINI_TIMEOUT_MS;
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const client: AiGeneratorClient | null =
-    options?.client !== undefined
-      ? options.client
-      : apiKey
-      ? createLiveGeminiClient(apiKey)
-      : null;
+    options?.client !== undefined ? options.client : apiKey ? createLiveGeminiClient(apiKey) : null;
 
   return {
     generateWhyBriefing(params) {

@@ -205,9 +205,8 @@ export function appendAuditLog(
   entry: Omit<AuditLogEntry, 'prevHash' | 'rowHash'>
 ): AuditLogEntry {
   const tx = db.transaction(() => {
-    const last = db
-      .prepare('SELECT row_hash FROM audit ORDER BY seq DESC LIMIT 1')
-      .get() as { row_hash: string } | undefined;
+    const last = db.prepare('SELECT row_hash FROM audit ORDER BY seq DESC LIMIT 1').get() as
+      { row_hash: string } | undefined;
     const prevHash = last ? last.row_hash : 'GENESIS';
     const rowHash = computeAuditHash({
       prevHash,
@@ -303,9 +302,8 @@ export function verifyAuditChain(db: Database.Database): AuditChainVerification 
 }
 
 export function getKvJson<T>(db: Database.Database, key: string, fallback: T): T {
-  const row = db
-    .prepare('SELECT value_json FROM kv_state WHERE key = ?')
-    .get(key) as { value_json: string } | undefined;
+  const row = db.prepare('SELECT value_json FROM kv_state WHERE key = ?').get(key) as
+    { value_json: string } | undefined;
   if (!row) return fallback;
   try {
     return JSON.parse(row.value_json) as T;
@@ -366,9 +364,10 @@ export function loadPersistedState(db: Database.Database): PersistedStateSnapsho
     });
   }
 
-  const proposalRows = db
-    .prepare('SELECT id, payload_json FROM proposals')
-    .all() as Array<{ id: string; payload_json: string }>;
+  const proposalRows = db.prepare('SELECT id, payload_json FROM proposals').all() as Array<{
+    id: string;
+    payload_json: string;
+  }>;
   const proposalStates: Record<string, ProposalStateOverride> = {};
   for (const r of proposalRows) {
     proposalStates[r.id] = JSON.parse(r.payload_json) as ProposalStateOverride;

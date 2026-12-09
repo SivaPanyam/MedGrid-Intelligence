@@ -42,10 +42,7 @@ export function ProcurementView({
     () => Object.fromEntries(facilities.map((f) => [f.id, f])),
     [facilities]
   );
-  const medMap = useMemo(
-    () => Object.fromEntries(medicines.map((m) => [m.id, m])),
-    [medicines]
-  );
+  const medMap = useMemo(() => Object.fromEntries(medicines.map((m) => [m.id, m])), [medicines]);
   const supplierMap = useMemo(
     () => Object.fromEntries(suppliers.map((s) => [s.medicineId, s])),
     [suppliers]
@@ -87,7 +84,8 @@ export function ProcurementView({
               Consolidated Residual Procurement Queue
             </h2>
             <p className="text-xs text-slate-500">
-              Only gaps that inter-facility redistribution cannot close (or where transfer cost exceeds buy cost) enter procurement—using P90 lead times, MOQs, and rate contracts.
+              Only gaps that inter-facility redistribution cannot close (or where transfer cost
+              exceeds buy cost) enter procurement—using P90 lead times, MOQs, and rate contracts.
             </p>
           </div>
           <button
@@ -172,15 +170,24 @@ export function ProcurementView({
                 <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className={prop.tier === 1 ? 'font-semibold text-red-700' : 'font-medium text-slate-700'}>
+                      <span
+                        className={
+                          prop.tier === 1
+                            ? 'font-semibold text-red-700'
+                            : 'font-medium text-slate-700'
+                        }
+                      >
                         Tier {prop.tier}
                       </span>
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">
-                        P90 Lead Time {sup?.leadTimeP90Days || 8}d (Mean {sup?.leadTimeMeanDays || 5}d)
+                        P90 Lead Time {sup?.leadTimeP90Days || 8}d (Mean{' '}
+                        {sup?.leadTimeMeanDays || 5}d)
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">MOQ {sup?.moq || med?.packSize}</span>
+                      <span className="font-mono tabular-nums">
+                        MOQ {sup?.moq || med?.packSize}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span>Window: {sup?.orderWindow || 'Weekly'}</span>
                       <span aria-hidden="true">·</span>
@@ -196,7 +203,9 @@ export function ProcurementView({
                       <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
                         <span>
-                          <strong>Early Doctor Alert:</strong> Order P90 lead time exceeds runway. Clinician-approved substitutes surfaced to treating departments: {prop.substitutes.join('; ')}.
+                          <strong>Early Doctor Alert:</strong> Order P90 lead time exceeds runway.
+                          Clinician-approved substitutes surfaced to treating departments:{' '}
+                          {prop.substitutes.join('; ')}.
                         </span>
                       </div>
                     )}
@@ -212,7 +221,8 @@ export function ProcurementView({
                         </span>
                       </p>
                       <p className="font-mono text-[11px] tabular-nums text-emerald-700">
-                        vs. {formatInrExact(emergencyCost)} emergency spot (saves {formatInrExact(Math.max(0, emergencyCost - totalCost))})
+                        vs. {formatInrExact(emergencyCost)} emergency spot (saves{' '}
+                        {formatInrExact(Math.max(0, emergencyCost - totalCost))})
                       </p>
                     </div>
 
@@ -229,7 +239,10 @@ export function ProcurementView({
                             step={med?.packSize || 5}
                             value={currentQty}
                             onChange={(e) =>
-                              setQtyEdits((prev) => ({ ...prev, [prop.id]: Number(e.target.value) }))
+                              setQtyEdits((prev) => ({
+                                ...prev,
+                                [prop.id]: Number(e.target.value),
+                              }))
                             }
                             className="w-20 rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-xs tabular-nums text-slate-900 focus:border-teal-600 focus:outline-none"
                           />
@@ -275,7 +288,8 @@ export function ProcurementView({
 
           {procurementProposals.length === 0 && (
             <div className="px-5 py-10 text-center text-sm text-slate-500">
-              Redistribution currently covers all network shortages — zero residual procurement needed.
+              Redistribution currently covers all network shortages — zero residual procurement
+              needed.
             </div>
           )}
         </div>

@@ -37,6 +37,8 @@ export interface SupplyStoreState {
   extraRealizedSavingsInr: number;
 }
 
+export type SupplyState = SupplyStoreState;
+
 export function createInitialSupplyState(): SupplyStoreState {
   return {
     batches: SEED_BATCHES,
@@ -59,20 +61,60 @@ export type SupplyAction =
   | { type: 'SET_OFFLINE_QUEUE'; queue: OfflineCountDraft[] }
   | { type: 'ENQUEUE_OFFLINE_DRAFT'; draft: OfflineCountDraft }
   | { type: 'UPDATE_OVERRIDES'; patch: Partial<SimulationOverrides> }
-  | { type: 'SET_CUSTOM_DEMAND_MULTIPLIER'; facilityId: string; medicineId: string; multiplier: number }
+  | {
+      type: 'SET_CUSTOM_DEMAND_MULTIPLIER';
+      facilityId: string;
+      medicineId: string;
+      multiplier: number;
+    }
   | { type: 'TOGGLE_SHAREABLE'; medicineId: string; shareable: boolean; audit: AuditLogEntry }
   | { type: 'SET_MEDICINE_TIER'; medicineId: string; tier: CriticalityTier; audit: AuditLogEntry }
-  | { type: 'SET_MEDICINE_SUBSTITUTES'; medicineId: string; substitutes: string[]; audit: AuditLogEntry }
-  | { type: 'RECORD_EXPIRY_ACTION'; batchId: string; actionLabel: string; savingsDelta: number; audit: AuditLogEntry }
-  | { type: 'APPLY_PROPOSAL_STATE'; proposalId: string; override: ProposalStateOverride; audit: AuditLogEntry; feedback?: FeedbackEntry; credit?: CreditLedgerEntry; budgetDeltaInr?: number; savingsDeltaInr?: number }
-  | { type: 'APPLY_BATCH_UPDATES'; batches: InventoryBatch[]; audit?: AuditLogEntry; extraSavingsInr?: number; proposalPatch?: { id: string; override: ProposalStateOverride }; creditSettleMatch?: { donorId: string; receiverId: string; medicineId: string }; feedback?: FeedbackEntry }
-  | { type: 'MERGE_CONSUMPTION_SERIES'; rows: Array<{ facilityId: string; medicineId: string; date: string; dispensed: number; isSpike: boolean }>; audit: AuditLogEntry }
+  | {
+      type: 'SET_MEDICINE_SUBSTITUTES';
+      medicineId: string;
+      substitutes: string[];
+      audit: AuditLogEntry;
+    }
+  | {
+      type: 'RECORD_EXPIRY_ACTION';
+      batchId: string;
+      actionLabel: string;
+      savingsDelta: number;
+      audit: AuditLogEntry;
+    }
+  | {
+      type: 'APPLY_PROPOSAL_STATE';
+      proposalId: string;
+      override: ProposalStateOverride;
+      audit: AuditLogEntry;
+      feedback?: FeedbackEntry;
+      credit?: CreditLedgerEntry;
+      budgetDeltaInr?: number;
+      savingsDeltaInr?: number;
+    }
+  | {
+      type: 'APPLY_BATCH_UPDATES';
+      batches: InventoryBatch[];
+      audit?: AuditLogEntry;
+      extraSavingsInr?: number;
+      proposalPatch?: { id: string; override: ProposalStateOverride };
+      creditSettleMatch?: { donorId: string; receiverId: string; medicineId: string };
+      feedback?: FeedbackEntry;
+    }
+  | {
+      type: 'MERGE_CONSUMPTION_SERIES';
+      rows: Array<{
+        facilityId: string;
+        medicineId: string;
+        date: string;
+        dispensed: number;
+        isSpike: boolean;
+      }>;
+      audit: AuditLogEntry;
+    }
   | { type: 'RESET_STATE' };
 
-export function supplyReducer(
-  state: SupplyStoreState,
-  action: SupplyAction
-): SupplyStoreState {
+export function supplyReducer(state: SupplyStoreState, action: SupplyAction): SupplyStoreState {
   switch (action.type) {
     case 'HYDRATE_FROM_SERVER':
       return {
@@ -88,8 +130,7 @@ export function supplyReducer(
         feedback: action.payload.feedback ?? state.feedback,
         auditLog: action.payload.auditLog?.length ? action.payload.auditLog : state.auditLog,
         proposalStates: action.payload.proposalStates ?? state.proposalStates,
-        resolvedExpiryBatches:
-          action.payload.resolvedExpiryBatches ?? state.resolvedExpiryBatches,
+        resolvedExpiryBatches: action.payload.resolvedExpiryBatches ?? state.resolvedExpiryBatches,
         overrides: action.payload.overrides
           ? { ...DEFAULT_OVERRIDES, ...action.payload.overrides }
           : state.overrides,
@@ -191,8 +232,7 @@ export function supplyReducer(
         },
         credits: action.credit ? [action.credit, ...state.credits] : state.credits,
         feedback: action.feedback ? [action.feedback, ...state.feedback] : state.feedback,
-        extraRealizedSavingsInr:
-          state.extraRealizedSavingsInr + (action.savingsDeltaInr || 0),
+        extraRealizedSavingsInr: state.extraRealizedSavingsInr + (action.savingsDeltaInr || 0),
         auditLog: [action.audit, ...state.auditLog],
       };
     }
@@ -220,8 +260,7 @@ export function supplyReducer(
             }
           : state.proposalStates,
         feedback: action.feedback ? [action.feedback, ...state.feedback] : state.feedback,
-        extraRealizedSavingsInr:
-          state.extraRealizedSavingsInr + (action.extraSavingsInr || 0),
+        extraRealizedSavingsInr: state.extraRealizedSavingsInr + (action.extraSavingsInr || 0),
         auditLog: action.audit ? [action.audit, ...state.auditLog] : state.auditLog,
       };
     }
@@ -263,7 +302,10 @@ export function supplyReducer(
 /** Helper to build a structured ProposalStateOverride from a ProposalItem. */
 export function buildProposalOverride(
   proposal: ProposalItem,
-  patch: Partial<ProposalStateOverride> & { status: ProposalStateOverride['status']; updatedAt: string }
+  patch: Partial<ProposalStateOverride> & {
+    status: ProposalStateOverride['status'];
+    updatedAt: string;
+  }
 ): ProposalStateOverride {
   return {
     type: proposal.type,

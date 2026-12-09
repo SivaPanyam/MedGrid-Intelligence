@@ -48,9 +48,8 @@ export function PWAInstallButton() {
               </button>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600">
-              Tap the <Share className="inline h-3.5 w-3.5 text-teal-700" /> Share button in
-              Safari, then select <strong>Add to Home Screen</strong> for offline field stock
-              counts.
+              Tap the <Share className="inline h-3.5 w-3.5 text-teal-700" /> Share button in Safari,
+              then select <strong>Add to Home Screen</strong> for offline field stock counts.
             </p>
             <button
               type="button"

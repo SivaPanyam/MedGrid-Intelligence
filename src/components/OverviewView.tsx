@@ -142,9 +142,7 @@ export function OverviewView({
           <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-red-700">
             {criticalCount}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Facility-medicine pairs below P90 lead time
-          </p>
+          <p className="mt-1 text-xs text-slate-500">Facility-medicine pairs below P90 lead time</p>
         </div>
 
         <div className="p-5">
@@ -162,9 +160,7 @@ export function OverviewView({
           <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-slate-900">
             {pendingApprovals}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Capped to Daily Top-5 focus · SLA-governed
-          </p>
+          <p className="mt-1 text-xs text-slate-500">Capped to Daily Top-5 focus · SLA-governed</p>
         </div>
 
         <div className="p-5">
@@ -172,9 +168,7 @@ export function OverviewView({
           <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-teal-800">
             {formatInrExact(activeSavingsPotential)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Avoided expiry + off-contract premiums
-          </p>
+          <p className="mt-1 text-xs text-slate-500">Avoided expiry + off-contract premiums</p>
         </div>
       </section>
 
@@ -186,11 +180,10 @@ export function OverviewView({
       >
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Daily Top-5 Action Queue
-            </h2>
+            <h2 className="text-base font-semibold text-slate-900">Daily Top-5 Action Queue</h2>
             <p className="text-xs text-slate-500">
-              Ranked by criticality tier × urgency × clinical impact × data confidence. Remaining items sit in searchable backlog.
+              Ranked by criticality tier × urgency × clinical impact × data confidence. Remaining
+              items sit in searchable backlog.
             </p>
           </div>
 
@@ -239,15 +232,15 @@ export function OverviewView({
               prop.tier === 1
                 ? 'text-red-700 font-semibold'
                 : prop.tier === 2
-                ? 'text-amber-700 font-medium'
-                : 'text-slate-600';
+                  ? 'text-amber-700 font-medium'
+                  : 'text-slate-600';
 
             const typeLabel =
               prop.type === 'transfer'
                 ? 'Redistribution'
                 : prop.type === 'procurement'
-                ? 'Residual Purchase'
-                : 'Verify Count';
+                  ? 'Residual Purchase'
+                  : 'Verify Count';
 
             return (
               <div
@@ -273,9 +266,7 @@ export function OverviewView({
                       {prop.slaEscalated && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-red-700">
-                            ESCALATED TO CMO
-                          </span>
+                          <span className="font-semibold text-red-700">ESCALATED TO CMO</span>
                         </>
                       )}
                       {prop.status !== 'proposed' && (
@@ -333,16 +324,17 @@ export function OverviewView({
       {/* Network Heatmap (Facility × Medicine Matrix colored by Days of Cover) */}
       <section
         className={`rounded-lg border bg-white transition-colors ${
-          highlightSection === 'heatmap' ? 'border-teal-600 ring-2 ring-teal-100' : 'border-slate-200'
+          highlightSection === 'heatmap'
+            ? 'border-teal-600 ring-2 ring-teal-100'
+            : 'border-slate-200'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Network Coverage Heatmap
-            </h2>
+            <h2 className="text-base font-semibold text-slate-900">Network Coverage Heatmap</h2>
             <p className="text-xs text-slate-500">
-              Days of usable cover across all 5 facilities. Click any cell to inspect its proposal or 30-day stockout timeline.
+              Days of usable cover across all 5 facilities. Click any cell to inspect its proposal
+              or 30-day stockout timeline.
             </p>
           </div>
 
@@ -386,7 +378,9 @@ export function OverviewView({
           <span aria-hidden="true">·</span>
           <span className="font-medium text-sky-800">Blue: Overstock (≥ 45d)</span>
           <span aria-hidden="true">·</span>
-          <span className="font-medium text-slate-700">Slate: Low Confidence (&lt; 70% · Verify Count)</span>
+          <span className="font-medium text-slate-700">
+            Slate: Low Confidence (&lt; 70% · Verify Count)
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -435,12 +429,12 @@ export function OverviewView({
                           className={`flex w-full min-w-[118px] flex-col rounded border px-2.5 py-1.5 text-left transition-colors ${st.bg}`}
                         >
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className={`font-mono text-xs font-semibold tabular-nums ${st.text}`}>
+                            <span
+                              className={`font-mono text-xs font-semibold tabular-nums ${st.text}`}
+                            >
                               {fo.daysOfCover}d
                             </span>
-                            <span className={`text-[10px] font-medium ${st.text}`}>
-                              {st.label}
-                            </span>
+                            <span className={`text-[10px] font-medium ${st.text}`}>{st.label}</span>
                           </div>
                           <div className="mt-0.5 flex items-center justify-between font-mono text-[10px] tabular-nums text-slate-500">
                             <span>{fo.usableStock}u</span>
@@ -458,7 +452,8 @@ export function OverviewView({
 
         <div className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs text-slate-500">
           <span>
-            Showing {filteredMedicines.length} of {medicines.length} medicines across {facilities.length} facilities.
+            Showing {filteredMedicines.length} of {medicines.length} medicines across{' '}
+            {facilities.length} facilities.
           </span>
           <button
             onClick={() => onInspectForecast('fac-a', 'med-x')}

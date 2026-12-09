@@ -14,14 +14,18 @@ export const RoleIdSchema = z.enum([
 export const SimulationOverridesSchema = z
   .object({
     medicineYOutbreak: z.boolean().default(false),
-    medicineXScenario: z.enum(['base', 'a_high', 'a_low', 'b_high', 'b_low', 'custom']).default('base'),
+    medicineXScenario: z
+      .enum(['base', 'a_high', 'a_low', 'b_high', 'b_low', 'custom'])
+      .default('base'),
     customDemandMultipliers: z.record(z.string(), z.number().min(0.1).max(10)).default({}),
     extraTransitDays: z.number().int().min(0).max(30).default(0),
     medicineXTier: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
     medicineTierOverrides: z
       .record(z.string(), z.union([z.literal(1), z.literal(2), z.literal(3)]))
       .default({}),
-    medicineSubstituteOverrides: z.record(z.string(), z.array(z.string().max(120)).max(10)).default({}),
+    medicineSubstituteOverrides: z
+      .record(z.string(), z.array(z.string().max(120)).max(10))
+      .default({}),
     slaHoursElapsed: z.number().min(0).max(168).default(0),
     alertWeightMultiplier: z.number().min(0.5).max(2.0).default(1.0),
   })

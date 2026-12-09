@@ -9,8 +9,10 @@ import {
 import type { DailyConsumptionPoint } from '../../data/generateConsumption';
 import type { ForecastMethodLevel, HistoricalDayPoint } from '../../types/supply';
 import { predictionInterval, rollingOriginBacktest, type BacktestMetrics } from './backtest';
+import { getCachedForecast, hashConsumptionSeries, setCachedForecast } from './cache';
 import { runForecastMethod, type ForecastMethodId } from './methods';
 
+export { clearForecastCache, getForecastCacheStats, hashConsumptionSeries } from './cache';
 export {
   naive,
   seasonalNaive,
@@ -102,8 +104,7 @@ export function selectMethod(series: number[]): MethodSelection {
   const zeroCount = series.filter((v) => v <= 0).length;
   const zeroRate = n > 0 ? zeroCount / n : 0;
   const mean = n > 0 ? series.reduce((s, v) => s + v, 0) / n : 0;
-  const variance =
-    n > 1 ? series.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1) : 0;
+  const variance = n > 1 ? series.reduce((s, v) => s + (v - mean) ** 2, 0) / (n - 1) : 0;
   const cv = mean > 1e-6 ? Math.sqrt(variance) / mean : 0;
   const seasonalStrength = computeSeasonalStrength(series);
 
@@ -178,14 +179,13 @@ export function forecastSeries(
     forceSpike?: boolean;
   } = {}
 ): SeriesForecastResult {
-  const values = points.map((p) => p.dispensed);
-  const spikeFlags = points.map((p) => p.isSpike);
   const horizon = options.horizon ?? BACKTEST_HORIZON_DAYS;
   const margin = options.improvementMargin ?? WAPE_IMPROVEMENT_MARGIN;
   const piLevel = options.level ?? DEFAULT_PREDICTION_INTERVAL_LEVEL;
   const multiplier = options.demandMultiplier ?? 1.0;
+  const forceSpike = Boolean(options.forceSpike);
 
-  if (values.length === 0) {
+  if (points.length === 0) {
     return {
       methodLevel: 0,
       selectedMethod: 'moving_average',
@@ -199,24 +199,36 @@ export function forecastSeries(
       wapeModelPct: 0,
       bias: 0,
       modelDemoted: false,
-      spikeDetected: Boolean(options.forceSpike),
+      spikeDetected: forceSpike,
       zeroRate: 0,
       historyChartPoints: [],
     };
   }
+
+  const cacheKey = hashConsumptionSeries(
+    points,
+    `${horizon}|${margin}|${piLevel}|${multiplier}|${forceSpike ? 1 : 0}`
+  );
+  const cached = getCachedForecast<SeriesForecastResult>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const values = points.map((p) => p.dispensed);
+  const spikeFlags = points.map((p) => p.isSpike);
 
   const selection = selectMethod(values);
   const baselineBt = rollingOriginBacktest(values, 'naive', horizon, spikeFlags);
   const candidateBt = rollingOriginBacktest(values, selection.method, horizon, spikeFlags);
 
   // Level 0 (short history) keeps moving average; Levels 1-3 must beat naive baseline by >= margin
-  const demoted =
-    selection.level > 0 && shouldDemoteToNaive(candidateBt, baselineBt, margin);
+  const demoted = selection.level > 0 && shouldDemoteToNaive(candidateBt, baselineBt, margin);
 
   const activeMethod: ForecastMethodId = demoted ? 'naive' : selection.method;
   const activeBt = demoted ? baselineBt : candidateBt;
 
-  const spikeDetected = Boolean(options.forceSpike) || detectRecentSpike(values) || multiplier >= 1.25;
+  const spikeDetected =
+    Boolean(options.forceSpike) || detectRecentSpike(values) || multiplier >= 1.25;
   const pi = predictionInterval(values, activeMethod, piLevel, spikeDetected, spikeFlags);
 
   const scaledDemand = Number(Math.max(0.1, pi.pointForecast * multiplier).toFixed(2));
@@ -271,13 +283,11 @@ export function forecastSeries(
     });
   }
 
-  return {
+  const result: SeriesForecastResult = {
     methodLevel: selection.level,
     selectedMethod: selection.method,
     activeMethod,
-    methodLabel: demoted
-      ? `${selection.label} (Demoted → Naive)`
-      : selection.label,
+    methodLabel: demoted ? `${selection.label} (Demoted → Naive)` : selection.label,
     expectedDailyDemand: scaledDemand,
     stdDevDaily: Number((activeBt.residualStdDev * multiplier).toFixed(3)),
     piLowDaily: scaledLow,
@@ -290,4 +300,7 @@ export function forecastSeries(
     zeroRate: Number(selection.zeroRate.toFixed(3)),
     historyChartPoints,
   };
+
+  setCachedForecast(cacheKey, result);
+  return result;
 }

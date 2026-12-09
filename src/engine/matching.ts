@@ -147,8 +147,7 @@ export function matchMedicineRedistribution(params: {
 
         const shareableOk =
           med.shareable && (leadBatch ? leadBatch.shareable : true) && donorFac.shareableDefault;
-        const coldChainOk =
-          !med.coldChain || (route.coldChainVehicle && recFac.coldChainCapable);
+        const coldChainOk = !med.coldChain || (route.coldChainVehicle && recFac.coldChainCapable);
         const controlledOk =
           !med.controlled ||
           (route.controlledEscort && recFac.controlledVault && donorFac.controlledVault);
@@ -185,8 +184,7 @@ export function matchMedicineRedistribution(params: {
           postTransferAtRisk > 0
             ? purchaseEquivalentCost
             : purchaseEquivalentCost * TRANSFER_VS_BUY_COST_RATIO_THRESHOLD;
-        const transferCostExceedsBuy =
-          transferQty > 0 && route.costInr > economicsThreshold;
+        const transferCostExceedsBuy = transferQty > 0 && route.costInr > economicsThreshold;
 
         if (!shareableOk && availSurplus >= med.packSize) {
           nonShareableSet.add(donorFac.shortName);
@@ -235,7 +233,10 @@ export function matchMedicineRedistribution(params: {
           matchScore,
         };
       })
-      .sort((a, b) => a.matchScore - b.matchScore || a.donor.facilityId.localeCompare(b.donor.facilityId));
+      .sort(
+        (a, b) =>
+          a.matchScore - b.matchScore || a.donor.facilityId.localeCompare(b.donor.facilityId)
+      );
 
     for (const cand of candidates) {
       if (cand.transferQty <= 0) continue;
@@ -261,9 +262,7 @@ export function matchMedicineRedistribution(params: {
       const beforeDonorCover = Number(
         (beforeDonorUnits / cand.donor.expectedDailyDemand).toFixed(1)
       );
-      const afterDonorCover = Number(
-        (afterDonorUnits / cand.donor.expectedDailyDemand).toFixed(1)
-      );
+      const afterDonorCover = Number((afterDonorUnits / cand.donor.expectedDailyDemand).toFixed(1));
       const targetUnitsInt = Math.ceil(cand.donor.targetUnits);
       const safetyLockPassed = afterDonorUnits >= cand.hardLockMinUnits;
       const meetsTargetCover = afterDonorUnits >= targetUnitsInt;
@@ -468,8 +467,11 @@ export function matchMedicineRedistribution(params: {
     const leadBatch = donorBatches[0];
     if (leadBatch && !leadBatch.shareable) continue;
 
-    const { remainingAtRiskUnits, earliestAtRiskExpiryDays } =
-      computeRemainingAtRiskAfterTransfers(donorBatches, donor.expectedDailyDemand, alreadyCommitted);
+    const { remainingAtRiskUnits, earliestAtRiskExpiryDays } = computeRemainingAtRiskAfterTransfers(
+      donorBatches,
+      donor.expectedDailyDemand,
+      alreadyCommitted
+    );
 
     // Gate: must still have at least 1 pack at expiry risk AFTER primary transfers!
     if (remainingAtRiskUnits < med.packSize) continue;
@@ -485,7 +487,9 @@ export function matchMedicineRedistribution(params: {
       })
       .filter((a) => a.capacity >= med.packSize)
       .sort(
-        (a, b) => b.capacity - a.capacity || a.facForecast.facilityId.localeCompare(b.facForecast.facilityId)
+        (a, b) =>
+          b.capacity - a.capacity ||
+          a.facForecast.facilityId.localeCompare(b.facForecast.facilityId)
       );
 
     for (const bestAbs of absorbers) {
@@ -531,7 +535,14 @@ export function matchMedicineRedistribution(params: {
       const purchaseEquivalentCost = finalQty * med.unitCostInr;
       const transferEconomical = route.costInr <= purchaseEquivalentCost;
 
-      if (!coldChainOk || !controlledOk || !shelfLifeOk || !safetyLockPassed || !absorberCanConsume || !transferEconomical) {
+      if (
+        !coldChainOk ||
+        !controlledOk ||
+        !shelfLifeOk ||
+        !safetyLockPassed ||
+        !absorberCanConsume ||
+        !transferEconomical
+      ) {
         continue;
       }
 
@@ -585,7 +596,11 @@ export function matchMedicineRedistribution(params: {
         forecastConfidenceLabel: `Expiry Window: ${earliestAtRiskExpiryDays}d`,
         title: `Prevent Expiry · Offer ${finalQty} units of ${med.name}`,
         subtitle: `${donorFac.shortName} → ${absFac.shortName} (Absorbs expiring batch)`,
-        reasonCodes: ['EXPIRY_ABSORPTION_MATCH', 'FEFO_WASTE_AVOIDED', 'DONOR_SAFETY_LOCK_VERIFIED'],
+        reasonCodes: [
+          'EXPIRY_ABSORPTION_MATCH',
+          'FEFO_WASTE_AVOIDED',
+          'DONOR_SAFETY_LOCK_VERIFIED',
+        ],
         whySummary: `${donorFac.shortName} retains ${remainingAtRiskUnits} post-transfer units expiring in ${earliestAtRiskExpiryDays} days. ${absFac.shortName} is healthy (${bestAbs.facForecast.daysOfCover}d cover) with ${earliestAtRiskExpiryDays}-day demand of ${Math.round(bestAbs.facForecast.expectedDailyDemand * earliestAtRiskExpiryDays)} units, allowing safe absorption of ${finalQty} units before expiry.`,
         whoAffected: `${donorFac.name} & ${absFac.name} (Waste Prevention)`,
         recommendedActionText: `Offer ${finalQty} units from ${donorFac.shortName} to ${absFac.shortName} to utilize spare ${earliestAtRiskExpiryDays}-day demand and avoid ₹${(finalQty * med.unitCostInr).toLocaleString('en-IN')} expiry write-off.`,

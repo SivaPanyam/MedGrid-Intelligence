@@ -56,8 +56,8 @@ export function computeSlaMeta(params: {
     slaLabel: escalated
       ? 'SLA Breached · Auto-Escalated'
       : fastTrack
-      ? `4h Fast Track (${remaining}h left)`
-      : `${baseLabel} (${remaining}h left)`,
+        ? `4h Fast Track (${remaining}h left)`
+        : `${baseLabel} (${remaining}h left)`,
   };
 }
 
@@ -70,15 +70,8 @@ export function createVerifyCountProposals(params: {
   proposalStates: Record<string, ProposalStateOverride>;
   governance: GovernanceDirectory;
 }): ProposalItem[] {
-  const {
-    forecasts,
-    facilityById,
-    medById,
-    batches,
-    overrides,
-    proposalStates,
-    governance,
-  } = params;
+  const { forecasts, facilityById, medById, batches, overrides, proposalStates, governance } =
+    params;
 
   const proposals: ProposalItem[] = [];
 

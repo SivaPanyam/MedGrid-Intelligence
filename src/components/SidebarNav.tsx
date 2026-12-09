@@ -35,10 +35,25 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'overview', label: 'Action Center', icon: LayoutDashboard, countKey: 'top5' },
   { id: 'timeline', label: 'Shortage & What-If', icon: Activity },
-  { id: 'expiry_transfers', label: 'Expiry & Transfers', icon: ArrowLeftRight, countKey: 'expiryWatch' },
+  {
+    id: 'expiry_transfers',
+    label: 'Expiry & Transfers',
+    icon: ArrowLeftRight,
+    countKey: 'expiryWatch',
+  },
   { id: 'procurement', label: 'Procurement Queue', icon: ShoppingCart, countKey: 'procurement' },
-  { id: 'inventory_clinical', label: 'Clinical & Batches', icon: Stethoscope, countKey: 'escalated' },
-  { id: 'data_quality', label: 'Data Quality & Offline', icon: ClipboardCheck, countKey: 'verifyCount' },
+  {
+    id: 'inventory_clinical',
+    label: 'Clinical & Batches',
+    icon: Stethoscope,
+    countKey: 'escalated',
+  },
+  {
+    id: 'data_quality',
+    label: 'Data Quality & Offline',
+    icon: ClipboardCheck,
+    countKey: 'verifyCount',
+  },
   { id: 'district_roi', label: 'District ROI & Reports', icon: BarChart3 },
 ];
 
@@ -59,9 +74,7 @@ export function SidebarNav({
       </div>
 
       <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Primary workspace navigation">
-        <p className="px-2.5 pb-1.5 text-[11px] font-medium text-slate-400">
-          Operations
-        </p>
+        <p className="px-2.5 pb-1.5 text-[11px] font-medium text-slate-400">Operations</p>
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeView === item.id;
@@ -78,7 +91,9 @@ export function SidebarNav({
               }`}
             >
               <span className="flex items-center gap-2.5 truncate">
-                <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-teal-700' : 'text-slate-400'}`} />
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${isActive ? 'text-teal-700' : 'text-slate-400'}`}
+                />
                 <span className="truncate">{item.label}</span>
               </span>
               {badgeCount > 0 && (

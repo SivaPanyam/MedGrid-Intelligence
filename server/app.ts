@@ -4,6 +4,7 @@ import cors from 'cors';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { z } from 'zod';
 import {
   type AiGeneratorClient,
   createAiService,
@@ -11,11 +12,22 @@ import {
 } from './ai/geminiService';
 import {
   type AuthenticatedRequest,
+  assertJwtSecretReady,
   authenticateRequest,
+  hashPassword,
+  isDemoSwitchEnabled,
+  isRoleBlockedFromDemoSwitch,
   signAuthToken,
   verifyPassword,
 } from './auth';
-import { findUserByRole, findUserByUsername, openDatabase } from './db/database';
+import {
+  appendAuditLog,
+  findUserByRole,
+  findUserByUsername,
+  getKvJson,
+  openDatabase,
+  setKvJson,
+} from './db/database';
 import { seedDatabase } from './db/seed';
 import { createAiRouter } from './routes/aiRoutes';
 import { createOpsRouter } from './routes/opsRoutes';
@@ -29,13 +41,18 @@ export interface CreateAppOptions {
   authRateLimitMax?: number;
 }
 
+const BootstrapAdminSchema = z.object({
+  password: z.string().min(12, 'Admin password must be at least 12 characters.').max(128),
+});
+
 function buildAllowedOrigins(): Set<string> {
-  const origins = new Set<string>([
-    'http://localhost:3000',
-    'http://127.0.0.1:3000',
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-  ]);
+  const origins = new Set<string>();
+  if (process.env.NODE_ENV !== 'production') {
+    origins.add('http://localhost:3000');
+    origins.add('http://127.0.0.1:3000');
+    origins.add('http://localhost:5173');
+    origins.add('http://127.0.0.1:5173');
+  }
   if (process.env.APP_URL) {
     try {
       origins.add(new URL(process.env.APP_URL).origin);
@@ -56,6 +73,9 @@ export function createApp(options: CreateAppOptions = {}): {
   app: Express;
   db: Database.Database;
 } {
+  // Fail fast in production if JWT_SECRET is not configured
+  assertJwtSecretReady();
+
   const db = options.db ?? openDatabase();
   seedDatabase(db);
 
@@ -67,22 +87,40 @@ export function createApp(options: CreateAppOptions = {}): {
   const app = express();
   app.set('trust proxy', 1);
 
-  // Security headers (frameguard & strict CSP disabled only so AI Studio iframe preview & Vite work cleanly)
+  const isProd = process.env.NODE_ENV === 'production';
+  const allowIframePreview = !isProd || process.env.ALLOW_IFRAME_PREVIEW === 'true';
+
+  // Production-grade CSP and frameguard (relaxed only for non-prod / explicit AI Studio iframe preview)
   app.use(
     helmet({
-      contentSecurityPolicy: false,
-      frameguard: false,
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: isProd ? ["'self'"] : ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'blob:'],
+          connectSrc: ["'self'"],
+          workerSrc: ["'self'", 'blob:'],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          frameAncestors: allowIframePreview
+            ? ["'self'", 'https://aistudio.google.com', 'https://*.usercontent.goog']
+            : ["'self'"],
+        },
+      },
+      frameguard: allowIframePreview ? false : { action: 'sameorigin' },
       crossOriginEmbedderPolicy: false,
     })
   );
 
-  // Explicit CORS allow-list (never wildcard '*')
+  // Explicit CORS allow-list (zero wildcard '*' or '*.run.app' matching)
   const allowedOrigins = buildAllowedOrigins();
   app.use(
     cors({
       origin(origin, callback) {
         if (!origin) return callback(null, true);
-        if (allowedOrigins.has(origin) || origin.endsWith('.run.app')) {
+        if (allowedOrigins.has(origin)) {
           return callback(null, true);
         }
         return callback(new Error(`Origin '${origin}' not allowed by CORS policy.`));
@@ -114,6 +152,7 @@ export function createApp(options: CreateAppOptions = {}): {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
       geminiModel: getConfiguredGeminiModel(),
       database: 'sqlite',
+      demoMode: isDemoSwitchEnabled(),
       timestamp: new Date().toISOString(),
     });
   });
@@ -158,10 +197,71 @@ export function createApp(options: CreateAppOptions = {}): {
     res.json({ token, user: profile });
   });
 
-  // Interactive demo role switcher (enabled unless DEMO_MODE=false)
+  // One-time first-run admin claim route when ADMIN_PASSWORD env var is not configured
+  app.post('/api/auth/bootstrap-admin', authLimiter, (req, res) => {
+    if (process.env.ADMIN_PASSWORD?.trim()) {
+      res.status(403).json({ error: 'Admin password is managed by environment configuration.' });
+      return;
+    }
+    const claimed = getKvJson<boolean>(db, 'admin_claimed', false);
+    if (claimed) {
+      res.status(409).json({ error: 'Initial admin credentials have already been claimed.' });
+      return;
+    }
+    const parsed = BootstrapAdminSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'Admin password must be between 12 and 128 characters.',
+        details: parsed.error.flatten().fieldErrors,
+      });
+      return;
+    }
+
+    const admin = findUserByUsername(db, 'admin');
+    if (!admin) {
+      res.status(404).json({ error: 'Admin account not initialized.' });
+      return;
+    }
+
+    const tx = db.transaction(() => {
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+        hashPassword(parsed.data.password),
+        admin.id
+      );
+      setKvJson(db, 'admin_claimed', true);
+      appendAuditLog(db, {
+        id: `aud-boot-${Date.now()}`,
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        actor: admin.displayName,
+        role: 'admin',
+        action: 'ADMIN_BOOTSTRAP_CLAIMED',
+        entityRef: 'usr-admin',
+        detail: 'First-run admin password claimed and bootstrap endpoint permanently locked.',
+      });
+    });
+    tx();
+
+    const profile = {
+      id: admin.id,
+      username: admin.username,
+      displayName: admin.displayName,
+      role: admin.role,
+      facilityId: admin.facilityId,
+    };
+    const token = signAuthToken(profile);
+    res.status(201).json({ token, user: profile });
+  });
+
+  // Hardened demo role switcher:
+  // - Disabled by default in production (requires explicit DEMO_MODE=true opt-in)
+  // - Blocks privileged roles ('admin', 'cmo') unconditionally
+  // - Audit-logs every role switch to the SHA-256 hash-chained audit ledger
   app.post('/api/auth/demo-switch', authLimiter, (req, res) => {
-    if (process.env.DEMO_MODE === 'false') {
-      res.status(403).json({ error: 'Demo role switching is disabled in this environment.' });
+    if (!isDemoSwitchEnabled()) {
+      res.status(403).json({
+        error:
+          'Demo role switching is disabled. Set DEMO_MODE=true explicitly or sign in via /api/auth/login.',
+      });
       return;
     }
     const parsed = DemoSwitchSchema.safeParse(req.body);
@@ -169,11 +269,28 @@ export function createApp(options: CreateAppOptions = {}): {
       res.status(400).json({ error: 'Invalid demo role requested.' });
       return;
     }
+    if (isRoleBlockedFromDemoSwitch(parsed.data.role)) {
+      res.status(403).json({
+        error: `Role '${parsed.data.role}' is a privileged role and cannot be assumed via demo-switch. Please authenticate via /api/auth/login.`,
+      });
+      return;
+    }
     const user = findUserByRole(db, parsed.data.role);
     if (!user) {
       res.status(404).json({ error: `No demo user found for role '${parsed.data.role}'.` });
       return;
     }
+
+    appendAuditLog(db, {
+      id: `aud-demo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      actor: user.displayName,
+      role: user.role,
+      action: 'DEMO_ROLE_SWITCH',
+      entityRef: user.username,
+      detail: `Demo session switched to '${user.role}' (${user.displayName}) via /api/auth/demo-switch.`,
+    });
+
     const profile = {
       id: user.id,
       username: user.username,

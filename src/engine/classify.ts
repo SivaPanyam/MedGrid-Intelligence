@@ -179,8 +179,7 @@ export function classifyAllFacilityMedicines(params: {
       const incomingQty = incomingByKey[key] || 0;
       const onOrderQty = onOrderByMed[med.id] || 0;
 
-      const daysOfCover =
-        dailyDemand > 0 ? Number((usableStock / dailyDemand).toFixed(1)) : 999;
+      const daysOfCover = dailyDemand > 0 ? Number((usableStock / dailyDemand).toFixed(1)) : 999;
       const stockoutDayExpected = Math.max(0, Math.round(daysOfCover));
       const stockoutDayWorst = Math.max(0, Math.floor(usableStock / fc.piHighDaily));
       const stockoutDayBest = Math.max(0, Math.ceil(usableStock / fc.piLowDaily));
