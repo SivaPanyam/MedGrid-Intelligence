@@ -27,6 +27,7 @@ import type {
   FeedbackEntry,
   Medicine,
   MonthlyReportAIResponse,
+  SimulationOverrides,
 } from '../types/supply';
 import { downloadCsv, formatInr, formatInrExact } from '../utils/format';
 
@@ -36,6 +37,7 @@ interface DistrictRoiViewProps {
   engine: EngineResult;
   credits: CreditLedgerEntry[];
   feedback: FeedbackEntry[];
+  overrides?: SimulationOverrides;
   extraRealizedSavingsInr: number;
 }
 
@@ -45,6 +47,7 @@ export function DistrictRoiView({
   engine,
   credits,
   feedback,
+  overrides,
   extraRealizedSavingsInr,
 }: DistrictRoiViewProps) {
   // Interactive Finance ROI Assumptions (seeded directly from PDF Section 13)
@@ -238,26 +241,7 @@ export function DistrictRoiView({
     setReportLoading(true);
     setReportError(null);
     try {
-      const reportSnapshot = {
-        assumptionsLabel: 'Illustrative 10-facility equivalent scaled to active district spend',
-        annualMedicineSpendInr: roi.spendInr,
-        expiryWastageAvoidedInr: Math.round(roi.expiryAvoided),
-        emergencyPremiumAvoidedInr: Math.round(roi.emergencyPremiumAvoided),
-        purchasesAvoidedViaRedistributionInr: Math.round(roi.purchasesAvoidedRedist),
-        totalAnnualBenefitInr: Math.round(roi.totalAnnualBenefit),
-        platformCostInr: roi.platformCost,
-        netAnnualBenefitInr: Math.round(roi.netBenefit),
-        paybackMonths: roi.paybackMonths,
-        liveSessionSavingsApprovedInr: roi.executedSavingsInr,
-        facilityBenchmarks: facilityBenchmarks.map((b) => ({
-          facility: b.facility.shortName,
-          criticalItems: b.critical,
-          dataConfidencePct: b.avgConf,
-          expiryValueAtRiskInr: b.wastageRiskInr,
-          donorCredits: b.creditsEarned,
-        })),
-      };
-      const res = await fetchMonthlyReportNarrative(reportSnapshot);
+      const res = await fetchMonthlyReportNarrative('FY 2026–27 Q4 District Review', overrides);
       setReportAI(res.report);
     } catch (err) {
       setReportError(err instanceof Error ? err.message : 'Unable to synthesize monthly executive report.');
@@ -691,6 +675,10 @@ export function DistrictRoiView({
 
             {reportAI && !reportLoading && (
               <div className="space-y-4 border-t border-slate-200 pt-4 text-sm text-slate-700">
+                <div className="text-[11px] font-mono text-teal-800">
+                  Source: {reportAI.source === 'AI-written' ? 'AI-written (Verified)' : 'Template'}
+                  {reportAI.model ? ` · ${reportAI.model}` : ''}
+                </div>
                 <p className="leading-relaxed text-slate-800">{reportAI.executiveSummary}</p>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-3 text-xs">
                   <div className="rounded-md border border-emerald-200 bg-emerald-50/40 p-3.5">

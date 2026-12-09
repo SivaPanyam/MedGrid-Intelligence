@@ -13,7 +13,8 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import type { EngineResult } from '../engine/supplyEngine';
+import type { EngineResult } from '../engine';
+import type { AuditVerifyResult } from '../services/apiClient';
 import type {
   AuditLogEntry,
   Facility,
@@ -23,6 +24,10 @@ import type {
   OfflineCountDraft,
   ProposalItem,
 } from '../types/supply';
+import {
+  parseAndValidateConsumptionCsv,
+  type ConsumptionCsvRow,
+} from '../utils/csvImport';
 import { downloadCsv } from '../utils/format';
 
 interface DataQualityOfflineViewProps {
@@ -32,8 +37,10 @@ interface DataQualityOfflineViewProps {
   engine: EngineResult;
   feedback: FeedbackEntry[];
   auditLog: AuditLogEntry[];
+  auditVerification?: AuditVerifyResult | null;
   offlineQueue: OfflineCountDraft[];
   offlineMode: boolean;
+  browserOnline?: boolean;
   onSetOfflineMode: (offline: boolean) => void;
   onVerifyCount: (
     facilityId: string,
@@ -45,13 +52,19 @@ interface DataQualityOfflineViewProps {
   onSubmitOfflineCount: (draft: Omit<OfflineCountDraft, 'id' | 'submittedAt' | 'synced'>) => void;
   onSyncOfflineQueue: () => void;
   onImportCsv: (csvText: string) => { updatedCount: number; errors: string[] };
+  onImportConsumption?: (rows: ConsumptionCsvRow[]) => void;
   onImportFhir: (jsonText: string) => { updatedCount: number; error?: string };
+  onVerifyAuditChain?: () => void;
   onSelectProposal: (proposal: ProposalItem) => void;
 }
 
-const SAMPLE_CSV = `facility_id,medicine_id,batch_no,quantity,expiry_days
+const SAMPLE_CSV = `facility_id,medicine_id,batch_no,quantity,expiry_days_from_now
 fac-d,med-ceftriaxone,CEF-2607D,45,140
 fac-e,med-ors,ORS-2606E,42,165`;
+
+const SAMPLE_CONSUMPTION_CSV = `facility_id,medicine_id,date,dispensed,is_spike
+fac-a,med-x,2026-12-09,1.3,false
+fac-b,med-x,2026-12-09,2.1,false`;
 
 const SAMPLE_FHIR_JSON = JSON.stringify(
   {
@@ -94,18 +107,22 @@ export function DataQualityOfflineView({
   engine,
   feedback,
   auditLog,
+  auditVerification,
   offlineQueue,
   offlineMode,
+  browserOnline = true,
   onSetOfflineMode,
   onVerifyCount,
   onSubmitOfflineCount,
   onSyncOfflineQueue,
   onImportCsv,
+  onImportConsumption,
   onImportFhir,
+  onVerifyAuditChain,
   onSelectProposal,
 }: DataQualityOfflineViewProps) {
   const [subTab, setSubTab] = useState<'quality' | 'offline_csv' | 'audit'>('quality');
-  const [importFormat, setImportFormat] = useState<'csv' | 'fhir'>('csv');
+  const [importFormat, setImportFormat] = useState<'csv' | 'consumption' | 'fhir'>('csv');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Offline quick-count form (Facility C / E default)
@@ -121,6 +138,11 @@ export function DataQualityOfflineView({
   // CSV & FHIR importer state
   const [csvText, setCsvText] = useState(SAMPLE_CSV);
   const [csvResult, setCsvResult] = useState<{ updatedCount: number; errors: string[] } | null>(null);
+  const [consumptionCsvText, setConsumptionCsvText] = useState(SAMPLE_CONSUMPTION_CSV);
+  const [consumptionPreview, setConsumptionPreview] = useState<{
+    validRows: ConsumptionCsvRow[];
+    errors: string[];
+  } | null>(null);
   const [fhirText, setFhirText] = useState(SAMPLE_FHIR_JSON);
   const [fhirResult, setFhirResult] = useState<{ updatedCount: number; error?: string } | null>(null);
 
@@ -391,6 +413,7 @@ export function DataQualityOfflineView({
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => onSetOfflineMode(!offlineMode)}
                 className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                   offlineMode
@@ -399,7 +422,11 @@ export function DataQualityOfflineView({
                 }`}
               >
                 {offlineMode ? <WifiOff className="h-3.5 w-3.5" /> : <Wifi className="h-3.5 w-3.5" />}
-                {offlineMode ? 'Offline Mode (Queueing)' : 'Online (Live Sync)'}
+                {!browserOnline
+                  ? 'Browser Offline (IndexedDB Queueing)'
+                  : offlineMode
+                  ? 'Offline Test Override (IndexedDB)'
+                  : 'Online (Live Sync)'}
               </button>
             </div>
 
@@ -574,6 +601,7 @@ export function DataQualityOfflineView({
               </div>
               <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-0.5">
                 <button
+                  type="button"
                   onClick={() => setImportFormat('csv')}
                   className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                     importFormat === 'csv'
@@ -581,9 +609,21 @@ export function DataQualityOfflineView({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  CSV File / Paste
+                  Batches CSV
                 </button>
                 <button
+                  type="button"
+                  onClick={() => setImportFormat('consumption')}
+                  className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                    importFormat === 'consumption'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Consumption CSV
+                </button>
+                <button
+                  type="button"
                   onClick={() => setImportFormat('fhir')}
                   className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                     importFormat === 'fhir'
@@ -663,6 +703,70 @@ export function DataQualityOfflineView({
                   </div>
                 )}
               </>
+            ) : importFormat === 'consumption' ? (
+              <>
+                <div className="flex items-center justify-between text-[11px] font-mono text-slate-500">
+                  <span>facility_id, medicine_id, date (YYYY-MM-DD), dispensed, is_spike</span>
+                </div>
+                <textarea
+                  rows={6}
+                  value={consumptionCsvText}
+                  onChange={(e) => setConsumptionCsvText(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 bg-slate-50 p-3 font-mono text-xs text-slate-800 focus:border-teal-600 focus:bg-white focus:outline-none"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = parseAndValidateConsumptionCsv(
+                        consumptionCsvText,
+                        new Set(facilities.map((f) => f.id)),
+                        new Set(medicines.map((m) => m.id))
+                      );
+                      setConsumptionPreview({
+                        validRows: res.validRows,
+                        errors: res.issues.map((i) => `Row ${i.rowNumber} (${i.field}): ${i.message}`),
+                      });
+                    }}
+                    className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Validate CSV
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!consumptionPreview || consumptionPreview.validRows.length === 0}
+                    onClick={() => {
+                      if (consumptionPreview && onImportConsumption) {
+                        onImportConsumption(consumptionPreview.validRows);
+                        setConsumptionPreview(null);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-teal-700 px-4 py-2 text-xs font-medium text-white hover:bg-teal-800 disabled:opacity-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Commit Validated Series
+                  </button>
+                </div>
+                {consumptionPreview && (
+                  <div
+                    className={`rounded-md border px-3 py-2.5 text-xs ${
+                      consumptionPreview.errors.length > 0
+                        ? 'border-amber-200 bg-amber-50 text-amber-900'
+                        : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    }`}
+                  >
+                    <p className="font-medium">
+                      Validated {consumptionPreview.validRows.length} observation(s);{' '}
+                      {consumptionPreview.errors.length} issue(s) found.
+                    </p>
+                    {consumptionPreview.errors.slice(0, 6).map((e, i) => (
+                      <p key={i} className="mt-1 text-red-700">
+                        {e}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 <textarea
@@ -719,20 +823,52 @@ export function DataQualityOfflineView({
                 Privacy-by-design: stores inventory and aggregate dispensing counts only — zero patient identifiers.
               </p>
             </div>
-            <button
-              onClick={() =>
-                downloadCsv(
-                  'medgrid_audit_log.csv',
-                  ['Timestamp', 'Actor', 'Role', 'Action', 'Entity', 'Detail'],
-                  auditLog.map((a) => [a.timestamp, a.actor, a.role, a.action, a.entityRef, a.detail])
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export Audit CSV
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {onVerifyAuditChain && (
+                <button
+                  type="button"
+                  onClick={onVerifyAuditChain}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-teal-700 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-900 hover:bg-teal-100"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Verify SHA-256 Chain
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  downloadCsv(
+                    'medgrid_audit_log.csv',
+                    ['Timestamp', 'Actor', 'Role', 'Action', 'Entity', 'Detail', 'RowHash'],
+                    auditLog.map((a) => [
+                      a.timestamp,
+                      a.actor,
+                      a.role,
+                      a.action,
+                      a.entityRef,
+                      a.detail,
+                      a.rowHash || '',
+                    ])
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export Audit CSV
+              </button>
+            </div>
           </div>
+          {auditVerification && (
+            <div
+              className={`border-b px-5 py-2.5 text-xs font-medium ${
+                auditVerification.valid
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : 'border-red-200 bg-red-50 text-red-900'
+              }`}
+            >
+              {auditVerification.detail}
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>

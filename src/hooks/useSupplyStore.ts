@@ -1,210 +1,100 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { DEFAULT_GOVERNANCE_DIRECTORY } from '../config/constants';
 import {
-  SEED_AUDIT_LOG,
-  SEED_BATCHES,
-  SEED_BUDGETS,
-  SEED_CREDITS_LEDGER,
-  SEED_DEMAND_CONFIGS,
   SEED_FACILITIES,
-  SEED_FEEDBACK_LOG,
   SEED_MEDICINES,
   SEED_SUPPLIERS,
   SEED_TRANSPORT_ROUTES,
 } from '../data/seedNetwork';
-import { runSupplyIntelligenceEngine } from '../engine/supplyEngine';
+import { runSupplyIntelligenceEngine } from '../engine';
+import {
+  apiPost,
+  fetchServerState,
+  switchDemoRole,
+  verifyServerAuditChain,
+  type AuditVerifyResult,
+} from '../services/apiClient';
+import {
+  loadOfflineDraftsFromDb,
+  saveAllOfflineDraftsToDb,
+  saveOfflineDraftToDb,
+} from '../services/offlineDb';
+import { DEFAULT_OVERRIDES, ROLES, type NavViewId, type RoleDefinition } from '../store/roles';
+import {
+  buildProposalOverride,
+  createInitialSupplyState,
+  supplyReducer,
+} from '../store/supplyReducer';
 import type {
-  AuditLogEntry,
-  BudgetAllocation,
-  CreditLedgerEntry,
   CriticalityTier,
-  FeedbackEntry,
   InventoryBatch,
   OfflineCountDraft,
   ProposalItem,
-  ProposalStateOverride,
   RoleId,
   SimulationOverrides,
 } from '../types/supply';
+import {
+  parseAndValidateBatchesCsv,
+  type ConsumptionCsvRow,
+} from '../utils/csvImport';
 import { nowTimestamp } from '../utils/format';
+import { useOnlineStatus } from './useOnlineStatus';
 
-const STORAGE_KEY = 'medgrid_supply_state_v3';
-
-export type NavViewId =
-  | 'overview'
-  | 'timeline'
-  | 'expiry_transfers'
-  | 'procurement'
-  | 'inventory_clinical'
-  | 'data_quality'
-  | 'district_roi';
-
-export interface RoleDefinition {
-  id: RoleId;
-  label: string;
-  actorName: string;
-  actorTitle: string;
-  facilityId?: string;
-  defaultNav: NavViewId;
-  focusSummary: string;
-}
-
-export const ROLES: RoleDefinition[] = [
-  {
-    id: 'pharmacist',
-    label: 'Hospital Pharmacist (Fac A)',
-    actorName: 'Dr. Kavitha Rao',
-    actorTitle: 'Chief Hospital Pharmacist · Mysuru DGH',
-    facilityId: 'fac-a',
-    defaultNav: 'overview',
-    focusSummary: 'Daily Top-5 actions, Why inspector, approvals & receipt confirmation',
-  },
-  {
-    id: 'donor_manager',
-    label: 'Donor Manager (Fac B)',
-    actorName: 'Rajeshwar Gowda',
-    actorTitle: 'Facility Manager · Mandya Apex',
-    facilityId: 'fac-b',
-    defaultNav: 'expiry_transfers',
-    focusSummary: 'Donor impact preview, safety-stock lock & transfer credit ledger',
-  },
-  {
-    id: 'procurement',
-    label: 'Procurement Officer',
-    actorName: 'Vikramaditya Nair',
-    actorTitle: 'District Procurement Officer',
-    defaultNav: 'procurement',
-    focusSummary: 'Consolidated residual orders, MOQs, rate contracts & budget ceilings',
-  },
-  {
-    id: 'cmo',
-    label: 'Chief Medical Officer (CMO)',
-    actorName: 'Dr. Sunita Deshmukh',
-    actorTitle: 'District Chief Medical Officer',
-    defaultNav: 'inventory_clinical',
-    focusSummary: 'Criticality tiers (1/2/3), approved substitutes, early doctor alerts & SLA escalations',
-  },
-  {
-    id: 'logistics',
-    label: 'Logistics Coordinator',
-    actorName: 'Prashanth Shetty',
-    actorTitle: 'District Cold-Chain & Fleet Lead',
-    defaultNav: 'expiry_transfers',
-    focusSummary: 'Batched route manifests, delivery windows, cold-chain & discrepancy fallback',
-  },
-  {
-    id: 'district_official',
-    label: 'District Official / Finance',
-    actorName: 'Dr. Raghavendra Kulkarni',
-    actorTitle: 'District Health & Finance Officer',
-    defaultNav: 'district_roi',
-    focusSummary: 'Network heatmap, pilot KPI scorecard, ₹ ROI & monthly reports',
-  },
-  {
-    id: 'rural_phc',
-    label: 'Rural PHC Nurse (Fac C)',
-    actorName: 'Anitha Kumari',
-    actorTitle: 'Senior Nursing Officer · Nanjangud PHC',
-    facilityId: 'fac-c',
-    defaultNav: 'data_quality',
-    focusSummary: 'Offline-first quick count entry, SMS fallback & sync queue',
-  },
-];
-
-const DEFAULT_OVERRIDES: SimulationOverrides = {
-  medicineYOutbreak: false,
-  medicineXScenario: 'base',
-  customDemandMultipliers: {},
-  extraTransitDays: 0,
-  medicineXTier: 1,
-  medicineTierOverrides: {},
-  medicineSubstituteOverrides: {},
-  slaHoursElapsed: 0.8,
-  alertWeightMultiplier: 1.0,
-};
-
-interface PersistedState {
-  batches: InventoryBatch[];
-  budgets: BudgetAllocation[];
-  credits: CreditLedgerEntry[];
-  feedback: FeedbackEntry[];
-  auditLog: AuditLogEntry[];
-  proposalStates: Record<string, ProposalStateOverride>;
-  overrides: SimulationOverrides;
-  offlineQueue: OfflineCountDraft[];
-  offlineMode: boolean;
-  shareableMedicines: Record<string, boolean>;
-  resolvedExpiryBatches: Record<string, string>;
-  extraRealizedSavingsInr: number;
-}
-
-function loadInitialState(): PersistedState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PersistedState>;
-      if (parsed.batches && Array.isArray(parsed.batches) && parsed.batches.length > 0) {
-        return {
-          batches: parsed.batches,
-          budgets: parsed.budgets || SEED_BUDGETS,
-          credits: parsed.credits || SEED_CREDITS_LEDGER,
-          feedback: parsed.feedback || SEED_FEEDBACK_LOG,
-          auditLog: parsed.auditLog || SEED_AUDIT_LOG,
-          proposalStates: parsed.proposalStates || {},
-          overrides: {
-            ...DEFAULT_OVERRIDES,
-            ...(parsed.overrides || {}),
-            medicineTierOverrides: parsed.overrides?.medicineTierOverrides || {},
-            medicineSubstituteOverrides: parsed.overrides?.medicineSubstituteOverrides || {},
-          },
-          offlineQueue: parsed.offlineQueue || [],
-          offlineMode: Boolean(parsed.offlineMode),
-          shareableMedicines: parsed.shareableMedicines || {},
-          resolvedExpiryBatches: parsed.resolvedExpiryBatches || {},
-          extraRealizedSavingsInr: parsed.extraRealizedSavingsInr || 0,
-        };
-      }
-    }
-  } catch {
-    // Ignore corrupted storage
-  }
-  return {
-    batches: SEED_BATCHES,
-    budgets: SEED_BUDGETS,
-    credits: SEED_CREDITS_LEDGER,
-    feedback: SEED_FEEDBACK_LOG,
-    auditLog: SEED_AUDIT_LOG,
-    proposalStates: {},
-    overrides: DEFAULT_OVERRIDES,
-    offlineQueue: [],
-    offlineMode: false,
-    shareableMedicines: {},
-    resolvedExpiryBatches: {},
-    extraRealizedSavingsInr: 0,
-  };
-}
+export { DEFAULT_OVERRIDES, ROLES, type NavViewId, type RoleDefinition };
 
 export function useSupplyStore() {
-  const [state, setState] = useState<PersistedState>(() => loadInitialState());
-  const [activeRoleId, setActiveRoleId] = useState<RoleId>('pharmacist');
-  const [toast, setToast] = useState<{ message: string; tone: 'teal' | 'amber' | 'crimson' } | null>(null);
+  const [state, dispatch] = useReducer(supplyReducer, undefined, createInitialSupplyState);
+  const [activeRoleId, setActiveRoleIdState] = useState<RoleId>('donor_manager');
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: 'teal' | 'amber' | 'crimson';
+  } | null>(null);
+  const [auditVerification, setAuditVerification] = useState<AuditVerifyResult | null>(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Quota ignored
-    }
-  }, [state]);
+  const online = useOnlineStatus();
 
-  const showToast = useCallback((message: string, tone: 'teal' | 'amber' | 'crimson' = 'teal') => {
-    setToast({ message, tone });
-  }, []);
+  const showToast = useCallback(
+    (message: string, tone: 'teal' | 'amber' | 'crimson' = 'teal') => {
+      setToast({ message, tone });
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 4400);
     return () => clearTimeout(t);
   }, [toast]);
+
+  // Initial load: authenticate default demo role (JWT in memory), hydrate from SQLite, and load IndexedDB drafts
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        await switchDemoRole('donor_manager');
+        const serverState = await fetchServerState();
+        if (active) {
+          dispatch({ type: 'HYDRATE_FROM_SERVER', payload: serverState });
+        }
+      } catch {
+        // Offline or initial startup fallback: local seed state already active
+      }
+      const drafts = await loadOfflineDraftsFromDb();
+      if (active && drafts.length > 0) {
+        dispatch({ type: 'SET_OFFLINE_QUEUE', queue: drafts });
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const setActiveRoleId = useCallback((roleId: RoleId) => {
+    setActiveRoleIdState(roleId);
+    void switchDemoRole(roleId).catch(() => {
+      // Offline mode: local role view switch still works
+    });
+  }, []);
 
   const activeRole = useMemo(
     () => ROLES.find((r) => r.id === activeRoleId) || ROLES[0],
@@ -217,7 +107,7 @@ export function useSupplyStore() {
         ...m,
         tier:
           state.overrides.medicineTierOverrides[m.id] ??
-          (m.id === 'med-x' ? state.overrides.medicineXTier : m.tier),
+          (m.demoCode === 'X' ? state.overrides.medicineXTier : m.tier),
         substitutes: state.overrides.medicineSubstituteOverrides[m.id] ?? m.substitutes,
         shareable:
           typeof state.shareableMedicines[m.id] === 'boolean'
@@ -238,9 +128,11 @@ export function useSupplyStore() {
         facilities: SEED_FACILITIES,
         medicines: effectiveMedicines,
         batches: state.batches,
-        demandConfigs: SEED_DEMAND_CONFIGS,
+        consumptionSeries: state.consumptionSeries,
         routes: SEED_TRANSPORT_ROUTES,
         suppliers: SEED_SUPPLIERS,
+        budgets: state.budgets,
+        governance: DEFAULT_GOVERNANCE_DIRECTORY,
         overrides: state.overrides,
         proposalStates: state.proposalStates,
         resolvedExpiryBatches: state.resolvedExpiryBatches,
@@ -248,361 +140,329 @@ export function useSupplyStore() {
     [
       effectiveMedicines,
       state.batches,
+      state.consumptionSeries,
+      state.budgets,
       state.overrides,
       state.proposalStates,
       state.resolvedExpiryBatches,
     ]
   );
 
-  const appendAudit = (
-    prev: PersistedState,
-    action: string,
-    entityRef: string,
-    detail: string
-  ): AuditLogEntry[] => [
-    {
-      id: `aud-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      timestamp: nowTimestamp(),
-      actor: activeRole.actorName,
-      role: activeRole.label,
-      action,
-      entityRef,
-      detail,
-    },
-    ...prev.auditLog,
-  ];
+  const refreshFromServer = useCallback(async () => {
+    try {
+      const fresh = await fetchServerState();
+      dispatch({ type: 'HYDRATE_FROM_SERVER', payload: fresh });
+    } catch {
+      // ignore if offline
+    }
+  }, []);
 
-  // Acknowledge an alert without yet signing off (Section 7.2)
   const acknowledgeProposal = useCallback(
     (proposal: ProposalItem) => {
-      const med = effectiveMedicines.find((m) => m.id === proposal.medicineId);
-      setState((prev) => ({
-        ...prev,
-        proposalStates: {
-          ...prev.proposalStates,
-          [proposal.id]: {
-            ...(prev.proposalStates[proposal.id] || { updatedAt: nowTimestamp() }),
-            status: 'acknowledged',
-            updatedAt: nowTimestamp(),
-          },
+      const ts = nowTimestamp();
+      dispatch({
+        type: 'APPLY_PROPOSAL_STATE',
+        proposalId: proposal.id,
+        override: buildProposalOverride(proposal, { status: 'acknowledged', updatedAt: ts }),
+        audit: {
+          id: `aud-${Date.now()}`,
+          timestamp: ts,
+          actor: activeRole.actorName,
+          role: activeRole.label,
+          action: 'PROPOSAL_ACKNOWLEDGED',
+          entityRef: proposal.title,
+          detail: `Acknowledged ${proposal.subtitle}.`,
         },
-        feedback: [
-          {
-            id: `fb-${Date.now()}`,
-            timestamp: nowTimestamp(),
-            proposalId: proposal.id,
-            medicineId: proposal.medicineId,
-            facilityId: proposal.targetFacilityId,
-            actor: activeRole.actorName,
-            action: 'acknowledged',
-            reasonCode: 'Under Clinical Review',
-            note: `Acknowledged by ${activeRole.actorName}; SLA timer remains tracked.`,
-            tuningEffect: 'Confirmed alert relevance (boosts acceptance metric).',
-          },
-          ...prev.feedback,
-        ],
-        auditLog: appendAudit(
-          prev,
-          'ALERT_ACKNOWLEDGED',
-          med?.name || proposal.medicineId,
-          `Acknowledged by ${activeRole.actorName} pending final approval.`
-        ),
-      }));
-      showToast(`Alert acknowledged for ${med?.name || 'medicine'}.`, 'teal');
-    },
-    [activeRole.actorName, activeRole.label, effectiveMedicines, showToast]
-  );
-
-  // Approve a transfer or procurement proposal (with live re-check at approval time)
-  const approveProposal = useCallback(
-    (proposal: ProposalItem, editedQuantity?: number, fastTrack = false) => {
-      const qty = editedQuantity && editedQuantity > 0 ? editedQuantity : proposal.quantity;
-      const med = effectiveMedicines.find((m) => m.id === proposal.medicineId);
-      const targetFac = SEED_FACILITIES.find((f) => f.id === proposal.targetFacilityId);
-      const donorFac = proposal.donorFacilityId
-        ? SEED_FACILITIES.find((f) => f.id === proposal.donorFacilityId)
-        : undefined;
-
-      setState((prev) => {
-        let nextCredits = prev.credits;
-        let nextBudgets = prev.budgets;
-
-        if (proposal.type === 'transfer' && donorFac && med) {
-          const creditsEarned =
-            proposal.donorPreview?.creditsEarned ?? Math.max(5, Math.round(qty * 0.8));
-          nextCredits = [
-            {
-              id: `crd-${Date.now()}`,
-              timestamp: nowTimestamp(),
-              donorFacilityId: donorFac.id,
-              receiverFacilityId: proposal.targetFacilityId,
-              medicineId: med.id,
-              units: qty,
-              valueInr: Math.round(qty * med.unitCostInr),
-              credits: creditsEarned,
-              status: 'Pending Receipt',
-            },
-            ...prev.credits,
-          ];
-        }
-
-        if (proposal.type === 'procurement' && med) {
-          const cost =
-            qty *
-            (SEED_SUPPLIERS.find((s) => s.medicineId === med.id)?.rateContractPriceInr ||
-              med.unitCostInr);
-          nextBudgets = prev.budgets.map((b) =>
-            b.id === 'bud-net' ? { ...b, spentInr: b.spentInr + cost } : b
-          );
-        }
-
-        return {
-          ...prev,
-          credits: nextCredits,
-          budgets: nextBudgets,
-          proposalStates: {
-            ...prev.proposalStates,
-            [proposal.id]: {
-              status: 'approved',
-              quantity: qty,
-              approverActor: activeRole.actorName,
-              updatedAt: nowTimestamp(),
-            },
-          },
-          auditLog: appendAudit(
-            prev,
-            fastTrack ? 'FAST_TRACK_APPROVED' : 'PROPOSAL_APPROVED',
-            `${med?.name || proposal.medicineId} (${qty} units)`,
-            proposal.type === 'transfer'
-              ? `Re-checked live stock, shelf life, and safety lock at approval. Approved transfer ${donorFac?.shortName} → ${targetFac?.shortName}.`
-              : `Approved consolidated PO for ${qty} units via ${proposal.supplierName || 'Rate Contract'}.`
-          ),
-        };
       });
-
-      showToast(
-        fastTrack
-          ? `Fast-track approved: ${qty} units of ${med?.name || 'medicine'}.`
-          : `Approved: ${qty} units of ${med?.name || 'medicine'}. Live re-check passed.`,
-        'teal'
-      );
+      if (!online.isOffline) {
+        void apiPost(`/api/proposals/${encodeURIComponent(proposal.id)}/acknowledge`, {}).then(() =>
+          refreshFromServer()
+        );
+      }
+      showToast(`Acknowledged: ${proposal.title}`, 'teal');
     },
-    [activeRole.actorName, activeRole.label, effectiveMedicines, showToast]
+    [activeRole, online.isOffline, refreshFromServer, showToast]
   );
 
-  // Dispatch single transfer
+  const approveProposal = useCallback(
+    (proposal: ProposalItem, editedQuantity?: number, _fastTrack?: boolean) => {
+      const qty = editedQuantity ?? proposal.quantity;
+      const ts = nowTimestamp();
+
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost(`/api/proposals/${encodeURIComponent(proposal.id)}/approve`, {
+            quantity: qty,
+            overrides: state.overrides,
+          });
+          if (!res.ok) {
+            showToast(
+              res.data.error ||
+                `Approval blocked (HTTP ${res.status}). Switch to an authorized approver role.`,
+              'crimson'
+            );
+            return;
+          }
+          await refreshFromServer();
+          showToast(
+            `${proposal.type === 'procurement' ? 'PO approved' : 'Transfer approved'}: ${qty} units (${proposal.subtitle}).`,
+            'teal'
+          );
+          return;
+        }
+
+        const med = effectiveMedicines.find((m) => m.id === proposal.medicineId);
+        dispatch({
+          type: 'APPLY_PROPOSAL_STATE',
+          proposalId: proposal.id,
+          override: buildProposalOverride(proposal, {
+            status: 'approved',
+            quantity: qty,
+            approverActor: activeRole.actorName,
+            updatedAt: ts,
+          }),
+          credit:
+            proposal.type === 'transfer' && proposal.donorFacilityId
+              ? {
+                  id: `crd-${Date.now()}`,
+                  timestamp: ts,
+                  donorFacilityId: proposal.donorFacilityId,
+                  receiverFacilityId: proposal.targetFacilityId,
+                  medicineId: proposal.medicineId,
+                  units: qty,
+                  valueInr: Math.round(qty * (med?.unitCostInr || 100)),
+                  credits:
+                    proposal.donorPreview?.creditsEarned || Math.max(5, Math.round(qty * 0.8)),
+                  status: 'Pending Receipt',
+                }
+              : undefined,
+          budgetDeltaInr: proposal.type === 'procurement' ? proposal.purchaseCostInr : 0,
+          audit: {
+            id: `aud-${Date.now()}`,
+            timestamp: ts,
+            actor: activeRole.actorName,
+            role: activeRole.label,
+            action: proposal.type === 'procurement' ? 'PO_APPROVED' : 'TRANSFER_APPROVED',
+            entityRef: proposal.title,
+            detail: `Approved ${qty} units (${proposal.subtitle}).`,
+          },
+        });
+        showToast(`Approved offline: ${qty} units (${proposal.subtitle}).`, 'amber');
+      })();
+    },
+    [activeRole, effectiveMedicines, online.isOffline, refreshFromServer, showToast, state.overrides]
+  );
+
   const dispatchTransfer = useCallback(
     (proposal: ProposalItem) => {
-      const med = effectiveMedicines.find((m) => m.id === proposal.medicineId);
-      setState((prev) => ({
-        ...prev,
-        proposalStates: {
-          ...prev.proposalStates,
-          [proposal.id]: {
-            ...(prev.proposalStates[proposal.id] || { updatedAt: nowTimestamp() }),
-            status: 'dispatched',
-            dispatchedAt: nowTimestamp(),
-            updatedAt: nowTimestamp(),
-          },
-        },
-        auditLog: appendAudit(
-          prev,
-          'TRANSFER_DISPATCHED',
-          `${med?.name || proposal.medicineId} (${proposal.quantity} units)`,
-          `Dispatched via ${proposal.routeWindow || 'District Cold-Chain Van'} (Batch ${proposal.batchNo || 'FEFO-oldest'}).`
-        ),
-      }));
-      showToast(
-        `Dispatched ${proposal.quantity} units via ${proposal.routeWindow || 'District Van'}.`,
-        'teal'
-      );
-    },
-    [activeRole.actorName, activeRole.label, effectiveMedicines, showToast]
-  );
-
-  // Dispatch batched Logistics Route Manifest (Section 7.6)
-  const dispatchRouteManifest = useCallback(
-    (manifestId: string, routeWindow: string, transferIds: string[]) => {
-      setState((prev) => {
-        const nextStates = { ...prev.proposalStates };
-        let count = 0;
-        for (const id of transferIds) {
-          if (nextStates[id]?.status === 'approved') {
-            nextStates[id] = {
-              ...nextStates[id],
-              status: 'dispatched',
-              dispatchedAt: nowTimestamp(),
-              updatedAt: nowTimestamp(),
-            };
-            count++;
+      if (proposal.type !== 'transfer' || !proposal.donorFacilityId) return;
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost(`/api/proposals/${encodeURIComponent(proposal.id)}/dispatch`, {});
+          if (!res.ok) {
+            showToast(res.data.error || 'Dispatch blocked by role permissions.', 'crimson');
+            return;
           }
+          await refreshFromServer();
+          showToast(
+            `Dispatched ${proposal.quantity} units via ${proposal.routeWindow || 'District Shuttle'}.`,
+            'teal'
+          );
+          return;
         }
-        return {
-          ...prev,
-          proposalStates: nextStates,
-          auditLog: appendAudit(
-            prev,
-            'ROUTE_MANIFEST_DISPATCHED',
-            `${manifestId} · ${routeWindow}`,
-            `Batched dispatch of ${count} approved transfer(s) after cold-chain & controlled-escort verification.`
-          ),
-        };
-      });
-      showToast(`Dispatched batched manifest ${manifestId} (${routeWindow}).`, 'teal');
+        const ts = nowTimestamp();
+        let remaining = proposal.quantity;
+        const nextBatches = state.batches.map((b) => {
+          if (
+            b.facilityId !== proposal.donorFacilityId ||
+            b.medicineId !== proposal.medicineId ||
+            remaining <= 0
+          ) {
+            return b;
+          }
+          const usable = Math.max(0, b.quantity - b.quarantinedQty - b.reservedQty);
+          const take = Math.min(usable, remaining);
+          remaining -= take;
+          return { ...b, quantity: b.quantity - take };
+        });
+        dispatch({
+          type: 'APPLY_BATCH_UPDATES',
+          batches: nextBatches,
+          proposalPatch: {
+            id: proposal.id,
+            override: buildProposalOverride(proposal, {
+              status: 'dispatched',
+              dispatchedAt: ts,
+              updatedAt: ts,
+            }),
+          },
+          audit: {
+            id: `aud-${Date.now()}`,
+            timestamp: ts,
+            actor: activeRole.actorName,
+            role: activeRole.label,
+            action: 'TRANSFER_DISPATCHED',
+            entityRef: proposal.title,
+            detail: `Dispatched ${proposal.quantity} units via ${proposal.routeWindow || 'District Shuttle'}.`,
+          },
+        });
+        showToast(`Dispatched ${proposal.quantity} units.`, 'teal');
+      })();
     },
-    [activeRole.actorName, activeRole.label, showToast]
+    [activeRole, online.isOffline, refreshFromServer, showToast, state.batches]
   );
 
-  // Receive an approved Procurement Purchase Order (adds new batch into facility inventory)
+  const dispatchRouteManifest = useCallback(
+    (_manifestId: string, routeWindow: string, transferIds: string[]) => {
+      const targets = engine.proposals.filter(
+        (p) => transferIds.includes(p.id) && p.status === 'approved'
+      );
+      if (targets.length === 0) return;
+      targets.forEach((p) => dispatchTransfer(p));
+      showToast(`Dispatched manifest (${targets.length} transfers) on ${routeWindow}.`, 'teal');
+    },
+    [dispatchTransfer, engine.proposals, showToast]
+  );
+
   const receiveProcurementOrder = useCallback(
     (proposal: ProposalItem) => {
-      const med = effectiveMedicines.find((m) => m.id === proposal.medicineId);
-      const qty = proposal.quantity;
-      const targetIds = proposal.consolidatedFacilityIds?.length
-        ? proposal.consolidatedFacilityIds
-        : [proposal.targetFacilityId];
-      const perFacility = Math.max(1, Math.floor(qty / targetIds.length));
-      const remainder = qty - perFacility * targetIds.length;
-
-      setState((prev) => {
-        const nextBatches = [...prev.batches];
-        targetIds.forEach((facId, idx) => {
-          const share = perFacility + (idx === 0 ? remainder : 0);
-          nextBatches.push({
-            id: `bat-po-${Date.now()}-${idx}`,
-            facilityId: facId,
-            medicineId: proposal.medicineId,
-            batchNo: `PO-${med?.demoCode || med?.id.slice(4, 7).toUpperCase()}-${Date.now().toString().slice(-4)}`,
-            quantity: share,
-            quarantinedQty: 0,
-            reservedQty: 0,
-            expiryDaysFromNow: 320,
-            shelfLifeTotalDays: 365,
-            lastUpdatedDaysAgo: 0,
-            recordedVsCountedMismatchPct: 0,
-            dispensingLogGapDays: 0,
-            source: 'API Sync',
-            shareable: med?.shareable ?? true,
-          });
-        });
-
-        return {
-          ...prev,
-          batches: nextBatches,
-          proposalStates: {
-            ...prev.proposalStates,
-            [proposal.id]: {
-              ...(prev.proposalStates[proposal.id] || { updatedAt: nowTimestamp() }),
-              status: 'received',
-              receivedAt: nowTimestamp(),
-              updatedAt: nowTimestamp(),
-            },
-          },
-          auditLog: appendAudit(
-            prev,
-            'PO_SHIPMENT_RECEIVED',
-            `${med?.name || proposal.medicineId} (${qty} units)`,
-            `Received contracted shipment from ${proposal.supplierName || 'Supplier'} across ${targetIds.length} facility(s). Batches added to usable inventory.`
-          ),
-        };
+      const ts = nowTimestamp();
+      const newBatch: InventoryBatch = {
+        id: `bat-po-${Date.now()}`,
+        facilityId: proposal.targetFacilityId,
+        medicineId: proposal.medicineId,
+        batchNo: `PO-${Date.now().toString().slice(-4)}`,
+        quantity: proposal.quantity,
+        quarantinedQty: 0,
+        reservedQty: 0,
+        expiryDaysFromNow: 240,
+        shelfLifeTotalDays: 365,
+        lastUpdatedDaysAgo: 0,
+        recordedVsCountedMismatchPct: 0,
+        dispensingLogGapDays: 0,
+        source: 'API Sync',
+        shareable: true,
+      };
+      dispatch({
+        type: 'APPLY_BATCH_UPDATES',
+        batches: [...state.batches, newBatch],
+        extraSavingsInr: proposal.savingsInr,
+        proposalPatch: {
+          id: proposal.id,
+          override: buildProposalOverride(proposal, {
+            status: 'received',
+            receivedAt: ts,
+            updatedAt: ts,
+          }),
+        },
+        audit: {
+          id: `aud-${Date.now()}`,
+          timestamp: ts,
+          actor: activeRole.actorName,
+          role: activeRole.label,
+          action: 'PO_RECEIVED',
+          entityRef: proposal.title,
+          detail: `Received ${proposal.quantity} contracted units into stock.`,
+        },
       });
-
-      showToast(`Received ${qty} units of ${med?.name || 'medicine'} from supplier.`, 'teal');
+      showToast(`PO received: +${proposal.quantity} units added to stock.`, 'teal');
     },
-    [activeRole.actorName, activeRole.label, effectiveMedicines, showToast]
+    [activeRole, showToast, state.batches]
   );
 
-  // Confirm full receipt of transfer — updates donor & receiver batches and settles credits
   const confirmReceipt = useCallback(
-    (proposal: ProposalItem) => {
-      const med = effectiveMedicines.find((m) => m.id === proposal.medicineId);
-      const qty = proposal.quantity;
-
-      setState((prev) => {
-        let remainingToDeduct = qty;
-        const nextBatches = prev.batches.map((b) => {
-          if (
-            proposal.donorFacilityId &&
-            b.facilityId === proposal.donorFacilityId &&
-            b.medicineId === proposal.medicineId &&
-            remainingToDeduct > 0
-          ) {
-            const deduct = Math.min(b.quantity, remainingToDeduct);
-            remainingToDeduct -= deduct;
-            return { ...b, quantity: b.quantity - deduct, lastUpdatedDaysAgo: 0 };
-          }
-          return b;
-        });
-
-        const donorBatch = prev.batches.find(
-          (b) => b.facilityId === proposal.donorFacilityId && b.medicineId === proposal.medicineId
-        );
-        const existingTargetIdx = nextBatches.findIndex(
-          (b) => b.facilityId === proposal.targetFacilityId && b.medicineId === proposal.medicineId
-        );
-
-        if (existingTargetIdx >= 0) {
-          nextBatches[existingTargetIdx] = {
-            ...nextBatches[existingTargetIdx],
-            quantity: nextBatches[existingTargetIdx].quantity + qty,
-            lastUpdatedDaysAgo: 0,
-          };
-        } else {
-          nextBatches.push({
-            id: `bat-rcvd-${Date.now()}`,
-            facilityId: proposal.targetFacilityId,
-            medicineId: proposal.medicineId,
-            batchNo: donorBatch?.batchNo || `XFER-${Date.now().toString().slice(-4)}`,
-            quantity: qty,
-            quarantinedQty: 0,
-            reservedQty: 0,
-            expiryDaysFromNow: Math.max(15, (donorBatch?.expiryDaysFromNow || 60) - 1),
-            shelfLifeTotalDays: donorBatch?.shelfLifeTotalDays || 180,
-            lastUpdatedDaysAgo: 0,
-            recordedVsCountedMismatchPct: 0,
-            dispensingLogGapDays: 0,
-            source: 'API Sync',
-            shareable: true,
+    (
+      proposal: ProposalItem,
+      receivedQty?: number,
+      discrepancyNote?: string,
+      discrepancyType?: 'Damaged' | 'Short Delivery' | 'Rejected at Dock'
+    ) => {
+      const qty = receivedQty ?? proposal.quantity;
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost(`/api/proposals/${encodeURIComponent(proposal.id)}/receive`, {
+            receivedQty: qty,
+            discrepancyNote,
+            discrepancyType,
+            overrides: state.overrides,
           });
+          if (!res.ok) {
+            showToast(res.data.error || 'Receipt confirmation blocked.', 'crimson');
+            return;
+          }
+          await refreshFromServer();
+          showToast(
+            discrepancyNote || qty < proposal.quantity
+              ? `Discrepancy logged (${qty}/${proposal.quantity}u) — fallback re-match computed.`
+              : `Receipt confirmed: +${qty} units received & donor credits settled.`,
+            discrepancyNote || qty < proposal.quantity ? 'amber' : 'teal'
+          );
+          return;
         }
-
-        const nextCredits = prev.credits.map((c) =>
-          c.donorFacilityId === proposal.donorFacilityId &&
-          c.receiverFacilityId === proposal.targetFacilityId &&
-          c.medicineId === proposal.medicineId &&
-          c.status === 'Pending Receipt'
-            ? { ...c, status: 'Credited' as const }
-            : c
-        );
-
-        return {
-          ...prev,
+        const ts = nowTimestamp();
+        const isDisc = Boolean(discrepancyNote) || qty < proposal.quantity;
+        const nextBatches =
+          qty > 0
+            ? [
+                ...state.batches,
+                {
+                  id: `bat-rx-${Date.now()}`,
+                  facilityId: proposal.targetFacilityId,
+                  medicineId: proposal.medicineId,
+                  batchNo: `${proposal.batchNo || 'RX'}-RCV`,
+                  quantity: qty,
+                  quarantinedQty: 0,
+                  reservedQty: 0,
+                  expiryDaysFromNow: 90,
+                  shelfLifeTotalDays: 365,
+                  lastUpdatedDaysAgo: 0,
+                  recordedVsCountedMismatchPct: 0,
+                  dispensingLogGapDays: 0,
+                  source: 'Mobile Count' as const,
+                  shareable: true,
+                },
+              ]
+            : state.batches;
+        dispatch({
+          type: 'APPLY_BATCH_UPDATES',
           batches: nextBatches,
-          credits: nextCredits,
-          proposalStates: {
-            ...prev.proposalStates,
-            [proposal.id]: {
-              ...(prev.proposalStates[proposal.id] || { updatedAt: nowTimestamp() }),
-              status: 'received',
-              receivedAt: nowTimestamp(),
-              updatedAt: nowTimestamp(),
-            },
+          extraSavingsInr: isDisc ? 0 : proposal.savingsInr,
+          creditSettleMatch:
+            !isDisc && proposal.donorFacilityId
+              ? {
+                  donorId: proposal.donorFacilityId,
+                  receiverId: proposal.targetFacilityId,
+                  medicineId: proposal.medicineId,
+                }
+              : undefined,
+          proposalPatch: {
+            id: proposal.id,
+            override: buildProposalOverride(proposal, {
+              status: isDisc ? 'discrepancy' : 'received',
+              quantity: qty,
+              receivedAt: ts,
+              discrepancyNote,
+              discrepancyType,
+              shortfallUnits: Math.max(0, proposal.quantity - qty),
+              fallbackTriggered: isDisc,
+              updatedAt: ts,
+            }),
           },
-          auditLog: appendAudit(
-            prev,
-            'RECEIPT_CONFIRMED',
-            `${med?.name || proposal.medicineId} (${qty} units)`,
-            `Receipt verified in full; batch stock updated at both facilities and donor credits settled.`
-          ),
-        };
-      });
-
-      showToast(`Receipt confirmed for ${qty} units. Inventory and donor credits updated.`, 'teal');
+          audit: {
+            id: `aud-${Date.now()}`,
+            timestamp: ts,
+            actor: activeRole.actorName,
+            role: activeRole.label,
+            action: isDisc ? 'RECEIPT_DISCREPANCY' : 'TRANSFER_RECEIVED',
+            entityRef: proposal.title,
+            detail: `Received ${qty}/${proposal.quantity} units.`,
+          },
+        });
+      })();
     },
-    [activeRole.actorName, activeRole.label, effectiveMedicines, showToast]
+    [activeRole, online.isOffline, refreshFromServer, showToast, state.batches, state.overrides]
   );
 
-  // Reject, Wrong Alert, Snooze, or Partial/Damaged Discrepancy (triggers Failure Fallback!)
   const rejectOrFlagProposal = useCallback(
     (
       proposal: ProposalItem,
@@ -614,113 +474,62 @@ export function useSupplyStore() {
         receivedGoodQty: number;
       }
     ) => {
-      const med = effectiveMedicines.find((m) => m.id === proposal.medicineId);
-      const nextStatus = mode === 'wrong_alert' ? 'rejected' : mode;
-      const triggersFallback =
-        proposal.type === 'transfer' && (mode === 'rejected' || mode === 'discrepancy');
-      const goodQty = Math.max(
-        0,
-        Math.min(proposal.quantity, discrepancyDetails?.receivedGoodQty ?? 0)
-      );
-      const shortfallUnits =
-        mode === 'discrepancy' ? Math.max(0, proposal.quantity - goodQty) : proposal.quantity;
-
-      setState((prev) => {
-        let nextBatches = prev.batches;
-        if (mode === 'discrepancy' && goodQty > 0 && proposal.donorFacilityId) {
-          // Credit undamaged units received while flagging shortfall for fallback
-          let deductLeft = goodQty;
-          nextBatches = prev.batches.map((b) => {
-            if (
-              b.facilityId === proposal.donorFacilityId &&
-              b.medicineId === proposal.medicineId &&
-              deductLeft > 0
-            ) {
-              const d = Math.min(b.quantity, deductLeft);
-              deductLeft -= d;
-              return { ...b, quantity: b.quantity - d, lastUpdatedDaysAgo: 0 };
-            }
-            if (b.facilityId === proposal.targetFacilityId && b.medicineId === proposal.medicineId) {
-              return { ...b, quantity: b.quantity + goodQty, lastUpdatedDaysAgo: 0 };
-            }
-            return b;
+      if (mode === 'discrepancy') {
+        confirmReceipt(
+          proposal,
+          discrepancyDetails?.receivedGoodQty ?? 0,
+          `${reasonCode}${note ? `: ${note}` : ''}`,
+          discrepancyDetails?.type ?? 'Short Delivery'
+        );
+        return;
+      }
+      const snooze = mode === 'snoozed';
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost(`/api/proposals/${encodeURIComponent(proposal.id)}/reject`, {
+            reasonCode,
+            note,
+            snooze,
+            overrides: state.overrides,
+          });
+          if (!res.ok) {
+            showToast(res.data.error || 'Action failed.', 'crimson');
+            return;
+          }
+          await refreshFromServer();
+        } else {
+          const ts = nowTimestamp();
+          dispatch({
+            type: 'APPLY_PROPOSAL_STATE',
+            proposalId: proposal.id,
+            override: buildProposalOverride(proposal, {
+              status: snooze ? 'snoozed' : 'rejected',
+              rejectionReason: `${reasonCode}: ${note}`,
+              fallbackTriggered: !snooze,
+              updatedAt: ts,
+            }),
+            audit: {
+              id: `aud-${Date.now()}`,
+              timestamp: ts,
+              actor: activeRole.actorName,
+              role: activeRole.label,
+              action: snooze ? 'PROPOSAL_SNOOZED' : 'PROPOSAL_REJECTED',
+              entityRef: proposal.title,
+              detail: `${reasonCode}: ${note}`,
+            },
           });
         }
-
-        return {
-          ...prev,
-          batches: nextBatches,
-          overrides:
-            mode === 'wrong_alert'
-              ? {
-                  ...prev.overrides,
-                  alertWeightMultiplier: Number(
-                    Math.max(0.75, prev.overrides.alertWeightMultiplier - 0.04).toFixed(2)
-                  ),
-                }
-              : prev.overrides,
-          proposalStates: {
-            ...prev.proposalStates,
-            [proposal.id]: {
-              ...(prev.proposalStates[proposal.id] || { updatedAt: nowTimestamp() }),
-              status: nextStatus,
-              rejectionReason: reasonCode,
-              discrepancyNote: mode === 'discrepancy' ? note || reasonCode : undefined,
-              discrepancyType: discrepancyDetails?.type,
-              shortfallUnits: mode === 'discrepancy' ? shortfallUnits : undefined,
-              fallbackTriggered: triggersFallback,
-              updatedAt: nowTimestamp(),
-            },
-          },
-          feedback: [
-            {
-              id: `fb-${Date.now()}`,
-              timestamp: nowTimestamp(),
-              proposalId: proposal.id,
-              medicineId: proposal.medicineId,
-              facilityId: proposal.targetFacilityId,
-              actor: activeRole.actorName,
-              action: mode,
-              reasonCode: discrepancyDetails ? `${discrepancyDetails.type} (${shortfallUnits}u short)` : reasonCode,
-              note: note || reasonCode,
-              tuningEffect: triggersFallback
-                ? `Failure fallback re-ran matching engine to cover ${shortfallUnits}u shortfall via next donor or residual PO.`
-                : mode === 'wrong_alert'
-                ? 'Adjusted alert priority calibration weight (-4%) and logged reason code.'
-                : 'Logged operator decision for monthly pharmacy committee review.',
-            },
-            ...prev.feedback,
-          ],
-          auditLog: appendAudit(
-            prev,
-            mode === 'discrepancy'
-              ? 'DISCREPANCY_FALLBACK'
-              : mode === 'wrong_alert'
-              ? 'ALERT_MARKED_WRONG'
-              : mode === 'snoozed'
-              ? 'PROPOSAL_SNOOZED'
-              : 'PROPOSAL_REJECTED',
-            `${med?.name || proposal.medicineId}`,
-            mode === 'discrepancy'
-              ? `${discrepancyDetails?.type || 'Discrepancy'}: ${goodQty}/${proposal.quantity} usable received (${shortfallUnits}u shortfall). Fallback re-matching triggered.`
-              : `Reason: ${reasonCode}.${triggersFallback ? ' Automatic failure fallback triggered.' : ''}`
-          ),
-        };
-      });
-
-      showToast(
-        triggersFallback
-          ? `Recorded (${discrepancyDetails?.type || reasonCode}). Failure fallback re-matched next donor / residual PO.`
-          : mode === 'snoozed'
-          ? `Snoozed alert (${reasonCode}).`
-          : `Feedback recorded (${reasonCode}) and fed into threshold tuning.`,
-        triggersFallback ? 'amber' : 'teal'
-      );
+        showToast(
+          snooze
+            ? `Snoozed: ${proposal.title}`
+            : `Declined (${reasonCode}) — fallback donor / residual procurement recomputed.`,
+          'amber'
+        );
+      })();
     },
-    [activeRole.actorName, activeRole.label, effectiveMedicines, showToast]
+    [activeRole, confirmReceipt, online.isOffline, refreshFromServer, showToast, state.overrides]
   );
 
-  // Execute FEFO Expiry Action Ladder Step (Section 8.2)
   const executeExpiryAction = useCallback(
     (
       batchId: string,
@@ -729,617 +538,541 @@ export function useSupplyStore() {
       valueInr: number,
       reasonNote?: string
     ) => {
-      const targetBatch = state.batches.find((b) => b.id === batchId);
-      const med = targetBatch ? effectiveMedicines.find((m) => m.id === targetBatch.medicineId) : undefined;
-      const fac = targetBatch ? SEED_FACILITIES.find((f) => f.id === targetBatch.facilityId) : undefined;
-
-      const labelMap = {
-        resequence_fefo: 'FEFO Dispensing Prioritised',
-        supplier_return: 'Supplier Return / Exchange Initiated',
-        programme_use: 'Routed to Approved Community Programme',
-        documented_writeoff: 'Documented Write-off Approved',
+      const labelMap: Record<typeof actionType, string> = {
+        resequence_fefo: 'Step 1 · FEFO Re-sequenced',
+        supplier_return: 'Step 3 · Supplier Return Initiated',
+        programme_use: 'Step 4 · Programme / Camp Use Approved',
+        documented_writeoff: 'Step 5 · Documented Write-off Logged',
       };
+      const actionLabel = `${labelMap[actionType]} (${atRiskUnits}u)${reasonNote ? ` · ${reasonNote}` : ''}`;
+      const savingsDelta = actionType === 'documented_writeoff' ? 0 : valueInr;
+      const ts = nowTimestamp();
 
-      setState((prev) => {
-        const deductUnits = actionType !== 'resequence_fefo';
-        const nextBatches = deductUnits
-          ? prev.batches.map((b) =>
-              b.id === batchId
-                ? { ...b, quantity: Math.max(0, b.quantity - atRiskUnits), lastUpdatedDaysAgo: 0 }
-                : b
-            )
-          : prev.batches;
-
-        const savedInr =
-          actionType === 'supplier_return' || actionType === 'programme_use' ? valueInr : 0;
-
-        return {
-          ...prev,
-          batches: nextBatches,
-          resolvedExpiryBatches: {
-            ...prev.resolvedExpiryBatches,
-            [batchId]: labelMap[actionType],
-          },
-          extraRealizedSavingsInr: prev.extraRealizedSavingsInr + savedInr,
-          auditLog: appendAudit(
-            prev,
-            `EXPIRY_${actionType.toUpperCase()}`,
-            `${fac?.shortName || ''} · ${med?.name || batchId} (${targetBatch?.batchNo || ''})`,
-            `${labelMap[actionType]} for ${atRiskUnits} at-risk units.${reasonNote ? ` Reason: ${reasonNote}` : ''}`
-          ),
-        };
+      dispatch({
+        type: 'RECORD_EXPIRY_ACTION',
+        batchId,
+        actionLabel,
+        savingsDelta,
+        audit: {
+          id: `aud-${Date.now()}`,
+          timestamp: ts,
+          actor: activeRole.actorName,
+          role: activeRole.label,
+          action: 'EXPIRY_ACTION_RECORDED',
+          entityRef: batchId,
+          detail: actionLabel,
+        },
       });
-
-      showToast(`${labelMap[actionType]} (${atRiskUnits} units). Audit log updated.`, 'teal');
+      if (!online.isOffline) {
+        void apiPost(`/api/expiry/${encodeURIComponent(batchId)}/action`, { actionLabel }).then(() =>
+          refreshFromServer()
+        );
+      }
+      showToast(`Expiry ladder action logged: ${labelMap[actionType]}`, 'teal');
     },
-    [state.batches, effectiveMedicines, activeRole.actorName, activeRole.label, showToast]
+    [activeRole, online.isOffline, refreshFromServer, showToast]
   );
 
-  // CMO Governance: Adjust any medicine's criticality tier (Section 7.3)
   const setMedicineTier = useCallback(
     (medicineId: string, tier: CriticalityTier) => {
-      const med = SEED_MEDICINES.find((m) => m.id === medicineId);
-      setState((prev) => ({
-        ...prev,
-        overrides: {
-          ...prev.overrides,
-          medicineXTier: medicineId === 'med-x' ? tier : prev.overrides.medicineXTier,
-          medicineTierOverrides: {
-            ...prev.overrides.medicineTierOverrides,
-            [medicineId]: tier,
-          },
-        },
-        auditLog: appendAudit(
-          prev,
-          'CMO_TIER_UPDATED',
-          med?.name || medicineId,
-          `Adjusted criticality classification to Tier ${tier} (${tier === 1 ? '4h SLA' : tier === 2 ? '24h SLA' : '72h SLA'}).`
-        ),
-      }));
-      showToast(`Updated ${med?.name} to Tier ${tier}. Alert thresholds & SLAs recalculated.`, 'teal');
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost('/api/clinical/tier', { medicineId, tier });
+          if (!res.ok) {
+            showToast(res.data.error || 'Only CMO / Admin can modify criticality tiers.', 'crimson');
+            return;
+          }
+          await refreshFromServer();
+        } else {
+          dispatch({
+            type: 'SET_MEDICINE_TIER',
+            medicineId,
+            tier,
+            audit: {
+              id: `aud-${Date.now()}`,
+              timestamp: nowTimestamp(),
+              actor: activeRole.actorName,
+              role: activeRole.label,
+              action: 'CLINICAL_TIER_UPDATED',
+              entityRef: medicineId,
+              detail: `Set to Tier ${tier}.`,
+            },
+          });
+        }
+        showToast(`Updated ${medicineId} to Criticality Tier ${tier}.`, 'teal');
+      })();
     },
-    [activeRole.actorName, activeRole.label, showToast]
+    [activeRole, online.isOffline, refreshFromServer, showToast]
   );
 
-  // CMO Governance: Update clinician-approved substitutes for any medicine (Section 7.3)
   const updateMedicineSubstitutes = useCallback(
     (medicineId: string, substitutes: string[]) => {
-      const med = SEED_MEDICINES.find((m) => m.id === medicineId);
-      const cleaned = substitutes.map((s) => s.trim()).filter(Boolean);
-      setState((prev) => ({
-        ...prev,
-        overrides: {
-          ...prev.overrides,
-          medicineSubstituteOverrides: {
-            ...prev.overrides.medicineSubstituteOverrides,
-            [medicineId]: cleaned,
-          },
-        },
-        auditLog: appendAudit(
-          prev,
-          'CMO_SUBSTITUTES_UPDATED',
-          med?.name || medicineId,
-          `Updated clinician-approved therapeutic alternatives: ${cleaned.join(', ')}.`
-        ),
-      }));
-      showToast(`Saved clinician-approved substitutes for ${med?.name}.`, 'teal');
-    },
-    [activeRole.actorName, activeRole.label, showToast]
-  );
-
-  // Live FEFO Dispensing Entry (deducts from earliest-expiring usable batch first)
-  const recordDispensing = useCallback(
-    (facilityId: string, medicineId: string, unitsDispensed: number) => {
-      if (unitsDispensed <= 0) return;
-      const fac = SEED_FACILITIES.find((f) => f.id === facilityId);
-      const med = effectiveMedicines.find((m) => m.id === medicineId);
-
-      setState((prev) => {
-        let left = unitsDispensed;
-        const sortedIds = prev.batches
-          .filter((b) => b.facilityId === facilityId && b.medicineId === medicineId)
-          .sort((a, b) => a.expiryDaysFromNow - b.expiryDaysFromNow)
-          .map((b) => b.id);
-
-        const deductMap: Record<string, number> = {};
-        for (const id of sortedIds) {
-          const b = prev.batches.find((x) => x.id === id);
-          if (!b || left <= 0) continue;
-          const usable = Math.max(0, b.quantity - b.quarantinedQty - b.reservedQty);
-          const take = Math.min(usable, left);
-          deductMap[id] = take;
-          left -= take;
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost('/api/clinical/substitutes', { medicineId, substitutes });
+          if (!res.ok) {
+            showToast(
+              res.data.error || 'Only CMO / Admin can modify therapeutic substitutes.',
+              'crimson'
+            );
+            return;
+          }
+          await refreshFromServer();
+        } else {
+          dispatch({
+            type: 'SET_MEDICINE_SUBSTITUTES',
+            medicineId,
+            substitutes,
+            audit: {
+              id: `aud-${Date.now()}`,
+              timestamp: nowTimestamp(),
+              actor: activeRole.actorName,
+              role: activeRole.label,
+              action: 'SUBSTITUTES_UPDATED',
+              entityRef: medicineId,
+              detail: `Updated approved alternatives (${substitutes.length}).`,
+            },
+          });
         }
+        showToast(`Updated clinician-approved substitutes for ${medicineId}.`, 'teal');
+      })();
+    },
+    [activeRole, online.isOffline, refreshFromServer, showToast]
+  );
 
-        const nextBatches = prev.batches.map((b) =>
-          deductMap[b.id]
-            ? { ...b, quantity: Math.max(0, b.quantity - deductMap[b.id]), lastUpdatedDaysAgo: 0 }
-            : b
-        );
-
-        return {
-          ...prev,
+  const recordDispensing = useCallback(
+    (facilityId: string, medicineId: string, qty: number) => {
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost('/api/batches/dispense', { facilityId, medicineId, qty });
+          if (res.ok) {
+            await refreshFromServer();
+            showToast(`Dispensed ${qty} units via FEFO priority.`, 'teal');
+            return;
+          }
+        }
+        let rem = qty;
+        const nextBatches = state.batches.map((b) => {
+          if (b.facilityId !== facilityId || b.medicineId !== medicineId || rem <= 0) return b;
+          const usable = Math.max(0, b.quantity - b.quarantinedQty - b.reservedQty);
+          const take = Math.min(usable, rem);
+          rem -= take;
+          return { ...b, quantity: b.quantity - take };
+        });
+        dispatch({
+          type: 'APPLY_BATCH_UPDATES',
           batches: nextBatches,
-          auditLog: appendAudit(
-            prev,
-            'DISPENSING_RECORDED_FEFO',
-            `${fac?.shortName} · ${med?.name}`,
-            `Dispensed ${unitsDispensed} units in FEFO batch order (aggregate count only, no patient identifiers).`
-          ),
-        };
-      });
-      showToast(`Logged ${unitsDispensed} units dispensed (FEFO order) at ${fac?.shortName}.`, 'teal');
+          audit: {
+            id: `aud-${Date.now()}`,
+            timestamp: nowTimestamp(),
+            actor: activeRole.actorName,
+            role: activeRole.label,
+            action: 'FEFO_DISPENSE',
+            entityRef: `${facilityId} · ${medicineId}`,
+            detail: `Dispensed ${qty - rem} units.`,
+          },
+        });
+        showToast(`Dispensed ${qty - rem} units (FEFO).`, 'teal');
+      })();
     },
-    [effectiveMedicines, activeRole.actorName, activeRole.label, showToast]
+    [activeRole, online.isOffline, refreshFromServer, showToast, state.batches]
   );
 
-  // Update Quarantined or Reserved stock on a specific batch (Section 8.1 Usable Stock math)
   const updateBatchQuarantineReserve = useCallback(
-    (batchId: string, quarantinedQty: number, reservedQty: number) => {
-      const target = state.batches.find((b) => b.id === batchId);
-      const med = target ? effectiveMedicines.find((m) => m.id === target.medicineId) : undefined;
-      setState((prev) => ({
-        ...prev,
-        batches: prev.batches.map((b) =>
-          b.id === batchId
-            ? {
-                ...b,
-                quarantinedQty: Math.max(0, Math.min(b.quantity, quarantinedQty)),
-                reservedQty: Math.max(0, Math.min(b.quantity - quarantinedQty, reservedQty)),
-                lastUpdatedDaysAgo: 0,
-              }
-            : b
-        ),
-        auditLog: appendAudit(
-          prev,
-          'BATCH_USABLE_ADJUSTED',
-          `${target?.batchNo || batchId} · ${med?.name || ''}`,
-          `Updated quarantined (${quarantinedQty}u) and reserved (${reservedQty}u) holds; usable stock recalculated.`
-        ),
-      }));
-      showToast(`Updated quarantine/reserve holds for batch ${target?.batchNo}.`, 'teal');
+    (batchId: string, quarantinedQty: number, reservedQty: number, shareable?: boolean) => {
+      const existing = state.batches.find((b) => b.id === batchId);
+      const effectiveShareable = shareable ?? existing?.shareable ?? true;
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost(`/api/batches/${encodeURIComponent(batchId)}/holds`, {
+            quarantinedQty,
+            reservedQty,
+            shareable: effectiveShareable,
+          });
+          if (res.ok) {
+            await refreshFromServer();
+            showToast('Updated batch quarantine, reservation, and shareability holds.', 'teal');
+            return;
+          }
+        }
+        dispatch({
+          type: 'APPLY_BATCH_UPDATES',
+          batches: state.batches.map((b) =>
+            b.id === batchId
+              ? { ...b, quarantinedQty, reservedQty, shareable: effectiveShareable }
+              : b
+          ),
+        });
+      })();
     },
-    [state.batches, effectiveMedicines, activeRole.actorName, activeRole.label, showToast]
+    [online.isOffline, refreshFromServer, showToast, state.batches]
   );
 
-  // Verify Physical Count (Section 7.1)
   const verifyPhysicalCount = useCallback(
     (
       facilityId: string,
       medicineId: string,
       countedQty: number,
-      expiryDaysFromNow: number,
+      expiryDays: number,
       batchNo?: string
     ) => {
-      const med = effectiveMedicines.find((m) => m.id === medicineId);
-      const fac = SEED_FACILITIES.find((f) => f.id === facilityId);
-
-      setState((prev) => {
-        let updated = false;
-        const nextBatches = prev.batches.map((b) => {
-          if (b.facilityId === facilityId && b.medicineId === medicineId && !updated) {
-            updated = true;
-            return {
-              ...b,
-              quantity: Math.max(0, countedQty),
-              batchNo: batchNo && batchNo.trim() ? batchNo.trim() : b.batchNo.replace('UNK', 'VER'),
-              expiryDaysFromNow: Math.max(1, expiryDaysFromNow),
-              lastUpdatedDaysAgo: 0,
-              recordedVsCountedMismatchPct: 0,
-              missingBatchMetadata: false,
-              dispensingLogGapDays: 0,
-              source: 'Mobile Count' as const,
-            };
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost('/api/batches/verify-count', {
+            facilityId,
+            medicineId,
+            countedQty,
+            expiryDays,
+            batchNo,
+          });
+          if (!res.ok) {
+            showToast(res.data.error || 'Count verification blocked.', 'crimson');
+            return;
           }
-          return b;
-        });
-
-        const verifyId = `verify-${facilityId}-${medicineId}`;
-        return {
-          ...prev,
-          batches: nextBatches,
-          proposalStates: {
-            ...prev.proposalStates,
-            [verifyId]: {
-              status: 'received',
-              updatedAt: nowTimestamp(),
-            },
-          },
-          feedback: [
-            {
-              id: `fb-${Date.now()}`,
-              timestamp: nowTimestamp(),
-              proposalId: verifyId,
-              medicineId,
-              facilityId,
-              actor: activeRole.actorName,
-              action: 'count_verified',
-              reasonCode: 'Physical Bin Count Verified',
-              note: `Confirmed ${countedQty} units (expiry ${expiryDaysFromNow}d).`,
-              tuningEffect: 'Raised Data Confidence score to 99% and unlocked automated matching.',
-            },
-            ...prev.feedback,
-          ],
-          auditLog: appendAudit(
-            prev,
-            'PHYSICAL_COUNT_VERIFIED',
-            `${fac?.shortName} · ${med?.name}`,
-            `Count updated to ${countedQty} units, expiry ${expiryDaysFromNow}d. Data confidence restored to 99%.`
-          ),
-        };
-      });
-
-      showToast(
-        `Count verified for ${med?.name} at ${fac?.shortName}. Recommendations unlocked.`,
-        'teal'
-      );
-    },
-    [activeRole.actorName, activeRole.label, effectiveMedicines, showToast]
-  );
-
-  // Offline Rural PHC Count Queue & Sync (Section 7.1)
-  const submitOfflineCount = useCallback(
-    (draft: Omit<OfflineCountDraft, 'id' | 'submittedAt' | 'synced'>) => {
-      if (!state.offlineMode) {
-        verifyPhysicalCount(
-          draft.facilityId,
-          draft.medicineId,
-          draft.countedQty,
-          draft.expiryDaysFromNow,
-          draft.batchNo
-        );
-        return;
-      }
-
-      const newDraft: OfflineCountDraft = {
-        ...draft,
-        id: `off-${Date.now()}`,
-        submittedAt: nowTimestamp(),
-        synced: false,
-      };
-      setState((prev) => ({
-        ...prev,
-        offlineQueue: [newDraft, ...prev.offlineQueue],
-        auditLog: appendAudit(
-          prev,
-          'OFFLINE_COUNT_QUEUED',
-          `${draft.facilityId} · ${draft.medicineId}`,
-          `Saved ${draft.countedQty} units locally (${draft.channel}) pending connectivity sync.`
-        ),
-      }));
-      showToast('Offline mode active: count saved to local device queue.', 'amber');
-    },
-    [state.offlineMode, verifyPhysicalCount, activeRole.actorName, activeRole.label, showToast]
-  );
-
-  const syncOfflineQueue = useCallback(() => {
-    const pending = state.offlineQueue.filter((q) => !q.synced);
-    if (pending.length === 0) return;
-
-    setState((prev) => {
-      const nextBatches = [...prev.batches];
-      for (const item of pending) {
-        const idx = nextBatches.findIndex(
-          (b) => b.facilityId === item.facilityId && b.medicineId === item.medicineId
-        );
-        if (idx >= 0) {
-          nextBatches[idx] = {
-            ...nextBatches[idx],
-            quantity: item.countedQty,
-            batchNo: item.batchNo || nextBatches[idx].batchNo,
-            expiryDaysFromNow: item.expiryDaysFromNow,
-            lastUpdatedDaysAgo: 0,
-            recordedVsCountedMismatchPct: 0,
-            dispensingLogGapDays: 0,
-            missingBatchMetadata: false,
-            source: item.channel === 'Weekly SMS' ? 'Offline SMS' : 'Mobile Count',
-          };
+          await refreshFromServer();
+          showToast(`Verified physical count (${countedQty}u) — data confidence restored.`, 'teal');
+          return;
         }
-      }
-
-      return {
-        ...prev,
-        offlineMode: false,
-        batches: nextBatches,
-        offlineQueue: prev.offlineQueue.map((q) => ({ ...q, synced: true })),
-        auditLog: appendAudit(
-          prev,
-          'OFFLINE_QUEUE_SYNCED',
-          `${pending.length} Rural PHC count(s)`,
-          `Synced offline mobile/SMS counts to district supply engine and recalculated forecasts.`
-        ),
-      };
-    });
-
-    showToast(`Synced ${pending.length} queued rural count(s). Network forecasts refreshed.`, 'teal');
-  }, [state.offlineQueue, activeRole.actorName, activeRole.label, showToast]);
-
-  // CSV Bulk Inventory Import (Section 7.1)
-  const importCsvBatches = useCallback(
-    (csvText: string): { updatedCount: number; errors: string[] } => {
-      const lines = csvText
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-      if (lines.length < 2) {
-        return {
-          updatedCount: 0,
-          errors: ['CSV must include a header row and at least one data row.'],
-        };
-      }
-
-      let updatedCount = 0;
-      const errors: string[] = [];
-      const parsedUpdates: Array<{
-        facilityId: string;
-        medicineId: string;
-        batchNo: string;
-        quantity: number;
-        expiryDays: number;
-      }> = [];
-
-      for (let i = 1; i < lines.length; i++) {
-        const cols = lines[i].split(',').map((c) => c.trim());
-        if (cols.length < 5) {
-          errors.push(
-            `Row ${i + 1}: expected 5 columns (facility_id,medicine_id,batch_no,quantity,expiry_days).`
-          );
-          continue;
-        }
-        const [facilityId, medicineId, batchNo, qtyStr, expStr] = cols;
-        const qty = Number(qtyStr);
-        const exp = Number(expStr);
-        const facValid = SEED_FACILITIES.some((f) => f.id === facilityId);
-        const medValid = SEED_MEDICINES.some((m) => m.id === medicineId);
-        if (!facValid || !medValid || Number.isNaN(qty) || Number.isNaN(exp)) {
-          errors.push(`Row ${i + 1}: invalid facility_id, medicine_id, or numeric value.`);
-          continue;
-        }
-        parsedUpdates.push({ facilityId, medicineId, batchNo, quantity: qty, expiryDays: exp });
-        updatedCount++;
-      }
-
-      if (updatedCount > 0) {
-        setState((prev) => {
-          const nextBatches = [...prev.batches];
-          for (const upd of parsedUpdates) {
-            const idx = nextBatches.findIndex(
-              (b) => b.facilityId === upd.facilityId && b.medicineId === upd.medicineId
-            );
-            if (idx >= 0) {
-              nextBatches[idx] = {
-                ...nextBatches[idx],
-                batchNo: upd.batchNo,
-                quantity: upd.quantity,
-                expiryDaysFromNow: upd.expiryDays,
+        const ts = nowTimestamp();
+        const nextBatches = state.batches.map((b) =>
+          b.facilityId === facilityId && b.medicineId === medicineId
+            ? {
+                ...b,
+                batchNo: batchNo || b.batchNo,
+                quantity: countedQty,
+                expiryDaysFromNow: expiryDays,
                 lastUpdatedDaysAgo: 0,
                 recordedVsCountedMismatchPct: 0,
                 missingBatchMetadata: false,
                 dispensingLogGapDays: 0,
-                source: 'HMIS CSV',
-              };
-            }
-          }
-          return {
-            ...prev,
-            batches: nextBatches,
-            auditLog: appendAudit(
-              prev,
-              'CSV_BATCH_IMPORT',
-              `${updatedCount} batch record(s)`,
-              `Imported inventory batches via HMIS CSV and refreshed data confidence scores.`
-            ),
-          };
+                source: 'Mobile Count' as const,
+              }
+            : b
+        );
+        dispatch({
+          type: 'APPLY_BATCH_UPDATES',
+          batches: nextBatches,
+          audit: {
+            id: `aud-${Date.now()}`,
+            timestamp: ts,
+            actor: activeRole.actorName,
+            role: activeRole.label,
+            action: 'PHYSICAL_COUNT_VERIFIED',
+            entityRef: `${facilityId} · ${medicineId}`,
+            detail: `Counted ${countedQty} units (${expiryDays}d expiry).`,
+          },
         });
-        showToast(`Imported ${updatedCount} inventory record(s) from CSV.`, 'teal');
-      }
-
-      return { updatedCount, errors };
+        showToast(`Verified physical count (${countedQty}u).`, 'teal');
+      })();
     },
-    [activeRole.actorName, activeRole.label, showToast]
+    [activeRole, online.isOffline, refreshFromServer, showToast, state.batches]
   );
 
-  // HL7 FHIR R4 InventoryReport JSON Import (Section 3 & 10)
+  const syncOfflineQueue = useCallback(async () => {
+    const pending = state.offlineQueue.filter((d) => !d.synced);
+    if (pending.length === 0) return;
+
+    if (online.isOffline) {
+      showToast('Device is still offline — drafts remain safely stored in IndexedDB.', 'amber');
+      return;
+    }
+
+    const res = await apiPost<{
+      syncedIds: string[];
+      conflicts: Array<{ draftId: string; reason: string }>;
+    }>('/api/offline/sync', { drafts: pending });
+
+    if (!res.ok) {
+      showToast(res.data.error || 'Offline sync failed — drafts retained in IndexedDB.', 'crimson');
+      return;
+    }
+
+    const syncedSet = new Set(res.data.syncedIds || []);
+    const conflictMap = new Map((res.data.conflicts || []).map((c) => [c.draftId, c.reason]));
+
+    const nextQueue = state.offlineQueue.map((d) =>
+      syncedSet.has(d.id)
+        ? { ...d, synced: true, conflictNote: undefined }
+        : conflictMap.has(d.id)
+        ? { ...d, synced: true, conflictNote: conflictMap.get(d.id) }
+        : d
+    );
+    dispatch({ type: 'SET_OFFLINE_QUEUE', queue: nextQueue });
+    await saveAllOfflineDraftsToDb(nextQueue);
+    await refreshFromServer();
+
+    if (conflictMap.size > 0) {
+      showToast(
+        `Synced ${syncedSet.size} offline draft(s); ${conflictMap.size} resolved via server-wins policy.`,
+        'amber'
+      );
+    } else {
+      showToast(`Synced ${syncedSet.size} offline IndexedDB count(s) to server.`, 'teal');
+    }
+  }, [online.isOffline, refreshFromServer, showToast, state.offlineQueue]);
+
+  useEffect(() => {
+    if (!online.isOffline && state.offlineQueue.some((d) => !d.synced)) {
+      void syncOfflineQueue();
+    }
+  }, [online.isOffline, state.offlineQueue, syncOfflineQueue]);
+
+  const submitOfflineCount = useCallback(
+    (draftInput: Omit<OfflineCountDraft, 'id' | 'submittedAt' | 'synced'>) => {
+      const draft: OfflineCountDraft = {
+        ...draftInput,
+        id: `off-${Date.now()}`,
+        submittedAt: nowTimestamp(),
+        synced: !online.isOffline,
+      };
+      dispatch({ type: 'ENQUEUE_OFFLINE_DRAFT', draft });
+      void saveOfflineDraftToDb(draft);
+
+      if (!online.isOffline) {
+        verifyPhysicalCount(
+          draftInput.facilityId,
+          draftInput.medicineId,
+          draftInput.countedQty,
+          draftInput.expiryDaysFromNow,
+          draftInput.batchNo
+        );
+      } else {
+        showToast(
+          `Saved ${draftInput.channel} count to IndexedDB offline queue (auto-syncs on reconnect).`,
+          'amber'
+        );
+      }
+    },
+    [online.isOffline, showToast, verifyPhysicalCount]
+  );
+
+  const importValidatedBatches = useCallback(
+    (
+      rows: Array<Omit<InventoryBatch, 'id' | 'source'>>,
+      source: InventoryBatch['source'] = 'HMIS CSV'
+    ) => {
+      if (rows.length === 0) return;
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost('/api/import/batches', { rows, source });
+          if (!res.ok) {
+            showToast(res.data.error || 'Batch import rejected by server validation.', 'crimson');
+            return;
+          }
+          await refreshFromServer();
+          showToast(`Imported & persisted ${rows.length} validated inventory batch(es).`, 'teal');
+          return;
+        }
+        const merged = [...state.batches];
+        for (const r of rows) {
+          const idx = merged.findIndex(
+            (b) =>
+              b.facilityId === r.facilityId &&
+              b.medicineId === r.medicineId &&
+              b.batchNo === r.batchNo
+          );
+          const item: InventoryBatch = {
+            ...r,
+            id:
+              idx >= 0
+                ? merged[idx].id
+                : `bat-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            source,
+          };
+          if (idx >= 0) merged[idx] = item;
+          else merged.push(item);
+        }
+        dispatch({ type: 'APPLY_BATCH_UPDATES', batches: merged });
+        showToast(`Imported ${rows.length} validated batch(es) locally.`, 'teal');
+      })();
+    },
+    [online.isOffline, refreshFromServer, showToast, state.batches]
+  );
+
+  const importValidatedConsumption = useCallback(
+    (rows: ConsumptionCsvRow[]) => {
+      if (rows.length === 0) return;
+      void (async () => {
+        if (!online.isOffline) {
+          const res = await apiPost('/api/import/consumption', { rows });
+          if (!res.ok) {
+            showToast(res.data.error || 'Consumption import rejected.', 'crimson');
+            return;
+          }
+          await refreshFromServer();
+          showToast(
+            `Imported ${rows.length} daily consumption observations — forecasts recomputed.`,
+            'teal'
+          );
+          return;
+        }
+        dispatch({
+          type: 'MERGE_CONSUMPTION_SERIES',
+          rows,
+          audit: {
+            id: `aud-${Date.now()}`,
+            timestamp: nowTimestamp(),
+            actor: activeRole.actorName,
+            role: activeRole.label,
+            action: 'CONSUMPTION_CSV_IMPORT',
+            entityRef: `${rows.length} rows`,
+            detail: 'Imported daily consumption CSV locally.',
+          },
+        });
+      })();
+    },
+    [activeRole, online.isOffline, refreshFromServer, showToast]
+  );
+
+  const importCsvBatches = useCallback(
+    (csvText: string): { updatedCount: number; errors: string[] } => {
+      const result = parseAndValidateBatchesCsv(
+        csvText,
+        new Set(SEED_FACILITIES.map((f) => f.id)),
+        new Set(SEED_MEDICINES.map((m) => m.id))
+      );
+      if (result.validRows.length > 0) {
+        importValidatedBatches(result.validRows, 'HMIS CSV');
+      }
+      return {
+        updatedCount: result.validRows.length,
+        errors: result.issues
+          .filter((i) => i.severity === 'error')
+          .map((i) => `Row ${i.rowNumber} (${i.field}): ${i.message}`),
+      };
+    },
+    [importValidatedBatches]
+  );
+
   const importFhirInventoryReport = useCallback(
     (jsonText: string): { updatedCount: number; error?: string } => {
       try {
-        const doc = JSON.parse(jsonText) as {
-          resourceType?: string;
+        const parsed = JSON.parse(jsonText) as {
           inventoryListing?: Array<{
             location?: { reference?: string };
             items?: Array<{
               itemCode?: string;
               batchLotNumber?: string;
+              item?: { concept?: { coding?: Array<{ code?: string }> } };
               quantity?: { value?: number };
+              lotNumber?: string;
               expiryDays?: number;
             }>;
           }>;
         };
-        if (doc.resourceType !== 'InventoryReport' || !Array.isArray(doc.inventoryListing)) {
-          return {
-            updatedCount: 0,
-            error: 'JSON must have resourceType: "InventoryReport" and an inventoryListing array.',
-          };
-        }
-
-        const updates: Array<{
-          facilityId: string;
-          medicineId: string;
-          batchNo: string;
-          quantity: number;
-          expiryDays: number;
-        }> = [];
-
-        for (const listing of doc.inventoryListing) {
-          const facId = (listing.location?.reference || '').replace('Location/', '');
-          if (!SEED_FACILITIES.some((f) => f.id === facId)) continue;
-          for (const item of listing.items || []) {
-            const medId = item.itemCode || '';
-            if (!SEED_MEDICINES.some((m) => m.id === medId)) continue;
-            updates.push({
-              facilityId: facId,
-              medicineId: medId,
-              batchNo: item.batchLotNumber || 'FHIR-SYNC',
-              quantity: Number(item.quantity?.value ?? 0),
-              expiryDays: Number(item.expiryDays ?? 120),
-            });
-          }
-        }
-
-        if (updates.length === 0) {
-          return { updatedCount: 0, error: 'No matching facility/medicine entries found in FHIR payload.' };
-        }
-
-        setState((prev) => {
-          const nextBatches = [...prev.batches];
-          for (const u of updates) {
-            const idx = nextBatches.findIndex(
-              (b) => b.facilityId === u.facilityId && b.medicineId === u.medicineId
-            );
-            if (idx >= 0) {
-              nextBatches[idx] = {
-                ...nextBatches[idx],
-                batchNo: u.batchNo,
-                quantity: u.quantity,
-                expiryDaysFromNow: u.expiryDays,
+        const extracted: Array<Omit<InventoryBatch, 'id' | 'source'>> = [];
+        for (const listing of parsed.inventoryListing || []) {
+          const facId = (listing.location?.reference || '').replace(/^Location\//, '');
+          for (const it of listing.items || []) {
+            const medId = it.itemCode || it.item?.concept?.coding?.[0]?.code || '';
+            const qty = Number(it.quantity?.value ?? 0);
+            if (facId && medId && Number.isFinite(qty)) {
+              extracted.push({
+                facilityId: facId,
+                medicineId: medId,
+                batchNo:
+                  it.batchLotNumber || it.lotNumber || `FHIR-${Date.now().toString().slice(-4)}`,
+                quantity: Math.round(qty),
+                quarantinedQty: 0,
+                reservedQty: 0,
+                expiryDaysFromNow: it.expiryDays ?? 120,
+                shelfLifeTotalDays: 365,
                 lastUpdatedDaysAgo: 0,
                 recordedVsCountedMismatchPct: 0,
-                missingBatchMetadata: false,
                 dispensingLogGapDays: 0,
-                source: 'API Sync',
-              };
+                shareable: true,
+              });
             }
           }
-          return {
-            ...prev,
-            batches: nextBatches,
-            auditLog: appendAudit(
-              prev,
-              'FHIR_INVENTORY_SYNC',
-              `${updates.length} HL7 FHIR item(s)`,
-              `Ingested HL7 FHIR R4 InventoryReport (aggregate stock only, zero PHI).`
-            ),
-          };
-        });
-
-        showToast(`Ingested ${updates.length} batch record(s) via HL7 FHIR InventoryReport.`, 'teal');
-        return { updatedCount: updates.length };
+        }
+        if (extracted.length === 0) {
+          return { updatedCount: 0, error: 'No valid FHIR InventoryReport items found in JSON.' };
+        }
+        importValidatedBatches(extracted, 'API Sync');
+        return { updatedCount: extracted.length };
       } catch {
-        return { updatedCount: 0, error: 'Invalid JSON syntax in FHIR InventoryReport payload.' };
+        return { updatedCount: 0, error: 'Invalid JSON syntax in FHIR InventoryReport.' };
       }
     },
-    [activeRole.actorName, activeRole.label, showToast]
+    [importValidatedBatches]
   );
 
-  // Toggle medicine shareability (Section 7.5)
   const toggleMedicineShareable = useCallback(
     (medicineId: string, shareable: boolean) => {
-      const med = SEED_MEDICINES.find((m) => m.id === medicineId);
-      setState((prev) => ({
-        ...prev,
-        shareableMedicines: { ...prev.shareableMedicines, [medicineId]: shareable },
-        auditLog: appendAudit(
-          prev,
-          shareable ? 'ITEM_MARKED_SHAREABLE' : 'ITEM_LOCKED_NON_SHAREABLE',
-          med?.name || medicineId,
-          shareable
-            ? 'Re-enabled inter-facility redistribution eligibility.'
-            : 'Marked non-shareable; optimiser will exclude from outbound donor matching.'
-        ),
-      }));
+      dispatch({
+        type: 'TOGGLE_SHAREABLE',
+        medicineId,
+        shareable,
+        audit: {
+          id: `aud-${Date.now()}`,
+          timestamp: nowTimestamp(),
+          actor: activeRole.actorName,
+          role: activeRole.label,
+          action: shareable ? 'SHAREABILITY_UNLOCKED' : 'SHAREABILITY_LOCKED',
+          entityRef: medicineId,
+          detail: `Set shareable=${shareable}.`,
+        },
+      });
       showToast(
-        `${med?.name} marked ${shareable ? 'shareable' : 'non-shareable (locked)'}.`,
+        `${medicineId} marked ${shareable ? 'shareable' : 'non-shareable'}.`,
         shareable ? 'teal' : 'amber'
       );
     },
-    [activeRole.actorName, activeRole.label, showToast]
+    [activeRole, showToast]
   );
 
   const simulateSlaAdvance = useCallback(
-    (addHours: number) => {
-      setState((prev) => {
-        const nextElapsed =
-          addHours === 0
-            ? 0.8
-            : Number(Math.min(76, (prev.overrides.slaHoursElapsed || 0) + addHours).toFixed(1));
-        return {
-          ...prev,
-          overrides: { ...prev.overrides, slaHoursElapsed: nextElapsed },
-          auditLog:
-            addHours > 0
-              ? appendAudit(
-                  prev,
-                  'SLA_CLOCK_ADVANCED',
-                  `+${addHours}h (Elapsed: ${nextElapsed}h)`,
-                  `Simulated SLA clock progression; breached Tier-1 approvals auto-escalated to Chief Medical Officer.`
-                )
-              : prev.auditLog,
-        };
-      });
-      showToast(
-        addHours === 0
-          ? 'SLA timers reset to start of shift.'
-          : `Advanced SLA clock +${addHours}h. Overdue approvals auto-escalated to CMO.`,
-        addHours > 0 ? 'amber' : 'teal'
-      );
+    (hoursDelta: number) => {
+      const next = Math.max(0, Number((state.overrides.slaHoursElapsed + hoursDelta).toFixed(1)));
+      dispatch({ type: 'UPDATE_OVERRIDES', patch: { slaHoursElapsed: next } });
+      showToast(`Simulated SLA clock: ${next}h elapsed.`, 'amber');
     },
-    [activeRole.actorName, activeRole.label, showToast]
+    [showToast, state.overrides.slaHoursElapsed]
   );
 
   const updateOverrides = useCallback((patch: Partial<SimulationOverrides>) => {
-    setState((prev) => ({
-      ...prev,
-      overrides: { ...prev.overrides, ...patch },
-    }));
+    dispatch({ type: 'UPDATE_OVERRIDES', patch });
   }, []);
 
   const setCustomDemandMultiplier = useCallback(
     (facilityId: string, medicineId: string, multiplier: number) => {
-      setState((prev) => ({
-        ...prev,
-        overrides: {
-          ...prev.overrides,
-          medicineXScenario:
-            medicineId === 'med-x' ? 'custom' : prev.overrides.medicineXScenario,
-          customDemandMultipliers: {
-            ...prev.overrides.customDemandMultipliers,
-            [`${facilityId}:${medicineId}`]: multiplier,
-          },
-        },
-      }));
+      dispatch({ type: 'SET_CUSTOM_DEMAND_MULTIPLIER', facilityId, medicineId, multiplier });
     },
     []
   );
 
-  const setOfflineMode = useCallback((offline: boolean) => {
-    setState((prev) => ({ ...prev, offlineMode: offline }));
-  }, []);
-
   const setMedicineXTier = useCallback(
-    (tier: CriticalityTier) => {
-      setMedicineTier('med-x', tier);
-    },
+    (tier: CriticalityTier) => setMedicineTier('med-x', tier),
     [setMedicineTier]
   );
 
-  const resetSimulation = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
-    setState({
-      batches: SEED_BATCHES,
-      budgets: SEED_BUDGETS,
-      credits: SEED_CREDITS_LEDGER,
-      feedback: SEED_FEEDBACK_LOG,
-      auditLog: SEED_AUDIT_LOG,
-      proposalStates: {},
-      overrides: DEFAULT_OVERRIDES,
-      offlineQueue: [],
-      offlineMode: false,
-      shareableMedicines: {},
-      resolvedExpiryBatches: {},
-      extraRealizedSavingsInr: 0,
-    });
-    showToast('Simulation reset to clean baseline scenario (Medicines X, Y, Z seeded).', 'teal');
+  const verifyAuditChain = useCallback(async () => {
+    try {
+      const res = await verifyServerAuditChain();
+      setAuditVerification(res);
+      showToast(res.detail, res.valid ? 'teal' : 'crimson');
+    } catch {
+      showToast('Audit chain verification requires server connectivity.', 'amber');
+    }
   }, [showToast]);
+
+  const resetSimulation = useCallback(() => {
+    void (async () => {
+      if (!online.isOffline) {
+        const res = await apiPost('/api/simulation/reset', {});
+        if (res.ok) {
+          await refreshFromServer();
+          showToast(
+            'Reset operational state to golden baseline (hash-chained audit preserved).',
+            'teal'
+          );
+          return;
+        }
+      }
+      dispatch({ type: 'RESET_STATE' });
+      showToast('Simulation reset to clean baseline scenario.', 'teal');
+    })();
+  }, [online.isOffline, refreshFromServer, showToast]);
 
   return {
     facilities: SEED_FACILITIES,
@@ -1351,9 +1084,13 @@ export function useSupplyStore() {
     credits: state.credits,
     feedback: state.feedback,
     auditLog: state.auditLog,
+    auditVerification,
     overrides: state.overrides,
     offlineQueue: state.offlineQueue,
-    offlineMode: state.offlineMode,
+    offlineMode: online.isOffline,
+    browserOnline: online.browserOnline,
+    manualOfflineOverride: online.manualOfflineOverride,
+    setOfflineMode: online.setManualOfflineOverride,
     extraRealizedSavingsInr: state.extraRealizedSavingsInr,
     engine,
     activeRole,
@@ -1377,13 +1114,15 @@ export function useSupplyStore() {
     submitOfflineCount,
     syncOfflineQueue,
     importCsvBatches,
+    importValidatedBatches,
+    importValidatedConsumption,
     importFhirInventoryReport,
     toggleMedicineShareable,
     simulateSlaAdvance,
     updateOverrides,
     setCustomDemandMultiplier,
-    setOfflineMode,
     setMedicineXTier,
+    verifyAuditChain,
     resetSimulation,
   };
 }

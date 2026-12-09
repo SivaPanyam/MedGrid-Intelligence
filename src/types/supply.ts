@@ -5,7 +5,8 @@ export type RoleId =
   | 'cmo'
   | 'logistics'
   | 'district_official'
-  | 'rural_phc';
+  | 'rural_phc'
+  | 'admin';
 
 export type CriticalityTier = 1 | 2 | 3;
 
@@ -39,10 +40,15 @@ export type ExpiryActionStep =
 
 export interface Facility {
   id: string;
-  code: 'A' | 'B' | 'C' | 'D' | 'E';
+  code: string;
   name: string;
   shortName: string;
-  type: 'District Hospital' | 'Apex Referral Center' | 'Rural PHC' | 'Taluk Hospital' | 'Community Health Centre';
+  type:
+    | 'District Hospital'
+    | 'Apex Referral Center'
+    | 'Rural PHC'
+    | 'Taluk Hospital'
+    | 'Community Health Centre';
   location: string;
   coldChainCapable: boolean;
   controlledVault: boolean;
@@ -95,6 +101,13 @@ export interface InventoryBatch {
   nonShareableReason?: string;
 }
 
+export interface DailyConsumptionPoint {
+  date: string; // YYYY-MM-DD
+  dayIndex: number;
+  dispensed: number;
+  isSpike: boolean;
+}
+
 export interface TransportRoute {
   originId: string;
   destinationId: string;
@@ -126,13 +139,16 @@ export interface BudgetAllocation {
   spentInr: number;
 }
 
-export interface DemandConfig {
-  facilityId: string;
-  medicineId: string;
-  baseDailyDemand: number;
-  stdDevDaily: number;
-  wapeBaselinePct: number;
-  wapeModelPct: number;
+export interface HistoricalDayPoint {
+  dayIndex: number;
+  dateLabel: string;
+  dispensed: number;
+  forecastBaseline: number;
+  forecastModel: number;
+  piLow?: number;
+  piHigh?: number;
+  isSpike: boolean;
+  isOutOfSample?: boolean;
 }
 
 export interface ForecastOutput {
@@ -140,6 +156,7 @@ export interface ForecastOutput {
   medicineId: string;
   methodLevel: ForecastMethodLevel;
   methodLabel: string;
+  activeMethod?: string;
   expectedDailyDemand: number;
   piLowDaily: number;
   piHighDaily: number;
@@ -168,7 +185,9 @@ export interface ForecastOutput {
   spikeActive: boolean;
   wapeBaselinePct: number;
   wapeModelPct: number;
+  forecastBias?: number;
   modelDemoted: boolean;
+  historyChartPoints: HistoricalDayPoint[];
 }
 
 export interface ExpiryWatchItem {
@@ -197,6 +216,11 @@ export interface DonorImpactPreview {
   afterDaysOfCover: number;
   safetyStockUnits: number;
   safetyStockDays: number;
+  transitDemandUnits: number;
+  hardLockMinUnits: number;
+  targetUnits: number;
+  targetDays: number;
+  meetsTargetCover: boolean;
   spikeDemandDaily: number;
   afterCoverUnderSpikeDays: number;
   safetyLockPassed: boolean;
@@ -242,6 +266,7 @@ export interface ProposalItem {
   transferCostInr?: number;
   purchaseCostInr?: number;
   savingsInr: number;
+  savingsFormula?: string;
   substitutes?: string[];
   consolidatedFacilityIds?: string[];
   moqApplied?: number;
@@ -291,6 +316,8 @@ export interface AuditLogEntry {
   action: string;
   entityRef: string;
   detail: string;
+  prevHash?: string;
+  rowHash?: string;
 }
 
 export interface OfflineCountDraft {
@@ -303,6 +330,7 @@ export interface OfflineCountDraft {
   submittedAt: string;
   channel: 'Offline Mobile' | 'Weekly SMS';
   synced: boolean;
+  conflictNote?: string;
 }
 
 export interface SimulationOverrides {
@@ -313,12 +341,16 @@ export interface SimulationOverrides {
   medicineXTier: CriticalityTier;
   medicineTierOverrides: Record<string, CriticalityTier>;
   medicineSubstituteOverrides: Record<string, string[]>;
-  slaHoursElapsed: number; // Allows simulating SLA countdown & automatic escalation
+  slaHoursElapsed: number;
   alertWeightMultiplier: number;
 }
 
 export interface ProposalStateOverride {
   status: ProposalStatus;
+  type?: ProposalType;
+  donorFacilityId?: string;
+  targetFacilityId?: string;
+  medicineId?: string;
   quantity?: number;
   approverActor?: string;
   updatedAt: string;
@@ -329,15 +361,6 @@ export interface ProposalStateOverride {
   discrepancyType?: 'Damaged' | 'Short Delivery' | 'Rejected at Dock';
   shortfallUnits?: number;
   fallbackTriggered?: boolean;
-}
-
-export interface HistoricalDayPoint {
-  dayIndex: number;
-  dateLabel: string;
-  dispensed: number;
-  forecastBaseline: number;
-  forecastModel: number;
-  isSpike: boolean;
 }
 
 export interface RouteManifest {
@@ -353,6 +376,8 @@ export interface RouteManifest {
   status: 'Ready for Dispatch' | 'In Transit' | 'Delivered';
 }
 
+export type AiOutputSource = 'AI-written' | 'template';
+
 export interface WhyBriefingResponse {
   headline: string;
   clinicalSummary: string;
@@ -360,6 +385,8 @@ export interface WhyBriefingResponse {
   donorAssurance: string;
   noActionConsequence: string;
   decisionChecklist: string[];
+  source?: AiOutputSource;
+  model?: string;
 }
 
 export interface WhatIfAdvisoryResponse {
@@ -368,6 +395,8 @@ export interface WhatIfAdvisoryResponse {
   clinicalSafetyNote: string;
   procurementTrigger: string;
   confidenceCaveat: string;
+  source?: AiOutputSource;
+  model?: string;
 }
 
 export interface MonthlyReportAIResponse {
@@ -375,4 +404,16 @@ export interface MonthlyReportAIResponse {
   keyWins: string[];
   persistentRisks: string[];
   committeeActions: string[];
+  source?: AiOutputSource;
+  model?: string;
+}
+
+export interface SensitivityRow {
+  scenarioKey: SimulationOverrides['medicineXScenario'];
+  label: string;
+  aDemand: number;
+  bDemand: number;
+  transferBtoA: number;
+  bAtRiskAfter: string;
+  note: string;
 }

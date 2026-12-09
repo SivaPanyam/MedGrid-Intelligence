@@ -1,0 +1,17 @@
+facility_id,medicine_id,date,dispensed,is_spike
+fac-a,med-x,2026-12-01,1.2,false
+fac-a,med-x,2026-12-02,1.3,false
+fac-a,med-x,2026-12-03,1.25,false
+fac-a,med-x,2026-12-04,1.3,false
+fac-a,med-x,2026-12-05,1.2,false
+fac-a,med-x,2026-12-06,1.25,false
+fac-a,med-x,2026-12-07,1.3,false
+fac-a,med-x,2026-12-08,1.25,false
+fac-b,med-x,2026-12-01,2.0,false
+fac-b,med-x,2026-12-02,2.1,false
+fac-b,med-x,2026-12-03,1.9,false
+fac-b,med-x,2026-12-04,2.0,false
+fac-b,med-x,2026-12-05,2.05,false
+fac-b,med-x,2026-12-06,1.95,false
+fac-b,med-x,2026-12-07,2.0,false
+fac-b,med-x,2026-12-08,2.0,false

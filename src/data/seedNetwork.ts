@@ -1,15 +1,17 @@
+import { DEFAULT_GOVERNANCE_DIRECTORY, ROI_ASSUMPTIONS } from '../config/constants';
 import type {
   AuditLogEntry,
   BudgetAllocation,
   CreditLedgerEntry,
-  DemandConfig,
   Facility,
   FeedbackEntry,
-  InventoryBatch,
   Medicine,
   SupplierContract,
   TransportRoute,
 } from '../types/supply';
+import { SEED_BATCHES } from './seedBatches';
+
+export { SEED_BATCHES, DEFAULT_GOVERNANCE_DIRECTORY };
 
 export const SEED_FACILITIES: Facility[] = [
   {
@@ -172,7 +174,7 @@ export const SEED_MEDICINES: Medicine[] = [
     departments: ['Emergency', 'Rural Trauma'],
     shareable: true,
     historyWeeks: 48,
-    intermittentZeroRate: 0.68, // Triggers Level 2 Croston Intermittent
+    intermittentZeroRate: 0.68,
     seasonalSpikeFactor: 1.35,
   },
   {
@@ -280,7 +282,7 @@ export const SEED_MEDICINES: Medicine[] = [
     substitutes: ['Unfractionated Heparin 5000 IU'],
     departments: ['Cardiology', 'ICU'],
     shareable: true,
-    historyWeeks: 5, // Triggers Level 0 New Medicine / Peer Average
+    historyWeeks: 5,
     intermittentZeroRate: 0.2,
     seasonalSpikeFactor: 1.0,
   },
@@ -300,7 +302,7 @@ export const SEED_MEDICINES: Medicine[] = [
     shareable: true,
     historyWeeks: 72,
     intermittentZeroRate: 0.01,
-    seasonalSpikeFactor: 1.4, // Triggers Level 3 Seasonal Covariate
+    seasonalSpikeFactor: 1.4,
   },
   {
     id: 'med-amlodipine',
@@ -330,7 +332,7 @@ export const SEED_MEDICINES: Medicine[] = [
     coldChain: false,
     controlled: false,
     packSize: 10,
-    unitCostInr: 14, // Low unit cost triggers Transfer-vs-Buy rule!
+    unitCostInr: 14,
     substitutes: ['Paracetamol 650mg', 'Ibuprofen 400mg'],
     departments: ['OPD', 'General Wards'],
     shareable: true,
@@ -392,492 +394,6 @@ export const SEED_MEDICINES: Medicine[] = [
     intermittentZeroRate: 0.04,
     seasonalSpikeFactor: 1.12,
   },
-];
-
-// Exact Section 9 worked example numbers seeded for X, Y, Z across A, B, C
-export const SEED_DEMAND_CONFIGS: DemandConfig[] = [
-  // Medicine X (Exact PDF Section 9.1)
-  { facilityId: 'fac-a', medicineId: 'med-x', baseDailyDemand: 1.25, stdDevDaily: 0.35, wapeBaselinePct: 26.4, wapeModelPct: 14.2 },
-  { facilityId: 'fac-b', medicineId: 'med-x', baseDailyDemand: 2.0, stdDevDaily: 0.45, wapeBaselinePct: 22.8, wapeModelPct: 12.6 },
-  { facilityId: 'fac-c', medicineId: 'med-x', baseDailyDemand: 1.0, stdDevDaily: 0.25, wapeBaselinePct: 28.1, wapeModelPct: 15.8 },
-  { facilityId: 'fac-d', medicineId: 'med-x', baseDailyDemand: 1.5, stdDevDaily: 0.3, wapeBaselinePct: 24.5, wapeModelPct: 16.0 },
-  { facilityId: 'fac-e', medicineId: 'med-x', baseDailyDemand: 0.5, stdDevDaily: 0.2, wapeBaselinePct: 31.0, wapeModelPct: 21.2 },
-
-  // Medicine Y (Exact PDF Section 9.3)
-  { facilityId: 'fac-a', medicineId: 'med-y', baseDailyDemand: 2.0, stdDevDaily: 0.5, wapeBaselinePct: 24.0, wapeModelPct: 13.8 },
-  { facilityId: 'fac-b', medicineId: 'med-y', baseDailyDemand: 1.0, stdDevDaily: 0.28, wapeBaselinePct: 21.5, wapeModelPct: 13.1 },
-  { facilityId: 'fac-c', medicineId: 'med-y', baseDailyDemand: 1.5, stdDevDaily: 0.38, wapeBaselinePct: 25.2, wapeModelPct: 14.9 },
-  { facilityId: 'fac-d', medicineId: 'med-y', baseDailyDemand: 1.8, stdDevDaily: 0.4, wapeBaselinePct: 23.0, wapeModelPct: 15.4 },
-  { facilityId: 'fac-e', medicineId: 'med-y', baseDailyDemand: 1.2, stdDevDaily: 0.32, wapeBaselinePct: 26.8, wapeModelPct: 17.5 },
-
-  // Medicine Z (Exact PDF Section 9.4)
-  { facilityId: 'fac-a', medicineId: 'med-z', baseDailyDemand: 1.0, stdDevDaily: 0.22, wapeBaselinePct: 19.6, wapeModelPct: 11.4 },
-  { facilityId: 'fac-b', medicineId: 'med-z', baseDailyDemand: 1.5, stdDevDaily: 0.3, wapeBaselinePct: 20.8, wapeModelPct: 12.1 },
-  { facilityId: 'fac-c', medicineId: 'med-z', baseDailyDemand: 2.0, stdDevDaily: 0.4, wapeBaselinePct: 22.1, wapeModelPct: 13.0 },
-  { facilityId: 'fac-d', medicineId: 'med-z', baseDailyDemand: 1.2, stdDevDaily: 0.26, wapeBaselinePct: 21.0, wapeModelPct: 13.4 },
-  { facilityId: 'fac-e', medicineId: 'med-z', baseDailyDemand: 1.0, stdDevDaily: 0.24, wapeBaselinePct: 23.4, wapeModelPct: 14.8 },
-
-  // Antivenom (Intermittent Croston)
-  { facilityId: 'fac-a', medicineId: 'med-antivenom', baseDailyDemand: 0.8, stdDevDaily: 0.42, wapeBaselinePct: 44.2, wapeModelPct: 24.5 },
-  { facilityId: 'fac-b', medicineId: 'med-antivenom', baseDailyDemand: 0.6, stdDevDaily: 0.35, wapeBaselinePct: 41.0, wapeModelPct: 23.2 },
-  { facilityId: 'fac-c', medicineId: 'med-antivenom', baseDailyDemand: 1.0, stdDevDaily: 0.55, wapeBaselinePct: 48.5, wapeModelPct: 26.8 },
-  { facilityId: 'fac-d', medicineId: 'med-antivenom', baseDailyDemand: 0.5, stdDevDaily: 0.3, wapeBaselinePct: 43.0, wapeModelPct: 25.0 },
-  { facilityId: 'fac-e', medicineId: 'med-antivenom', baseDailyDemand: 0.4, stdDevDaily: 0.25, wapeBaselinePct: 46.0, wapeModelPct: 28.4 },
-
-  // Adrenaline (Network-wide near-zero edge case -> clinician substitute alert)
-  { facilityId: 'fac-a', medicineId: 'med-adrenaline', baseDailyDemand: 3.0, stdDevDaily: 0.8, wapeBaselinePct: 25.0, wapeModelPct: 15.1 },
-  { facilityId: 'fac-b', medicineId: 'med-adrenaline', baseDailyDemand: 3.5, stdDevDaily: 0.9, wapeBaselinePct: 24.2, wapeModelPct: 14.8 },
-  { facilityId: 'fac-c', medicineId: 'med-adrenaline', baseDailyDemand: 0.8, stdDevDaily: 0.3, wapeBaselinePct: 29.0, wapeModelPct: 18.2 },
-  { facilityId: 'fac-d', medicineId: 'med-adrenaline', baseDailyDemand: 1.5, stdDevDaily: 0.4, wapeBaselinePct: 27.1, wapeModelPct: 16.5 },
-  { facilityId: 'fac-e', medicineId: 'med-adrenaline', baseDailyDemand: 0.7, stdDevDaily: 0.25, wapeBaselinePct: 30.2, wapeModelPct: 19.0 },
-
-  // Anti-TB (Restricted programme non-shareable)
-  { facilityId: 'fac-a', medicineId: 'med-tb', baseDailyDemand: 2.5, stdDevDaily: 0.4, wapeBaselinePct: 18.4, wapeModelPct: 11.2 },
-  { facilityId: 'fac-b', medicineId: 'med-tb', baseDailyDemand: 2.0, stdDevDaily: 0.35, wapeBaselinePct: 19.0, wapeModelPct: 11.8 },
-  { facilityId: 'fac-c', medicineId: 'med-tb', baseDailyDemand: 1.5, stdDevDaily: 0.3, wapeBaselinePct: 21.4, wapeModelPct: 13.5 },
-  { facilityId: 'fac-d', medicineId: 'med-tb', baseDailyDemand: 1.2, stdDevDaily: 0.25, wapeBaselinePct: 20.1, wapeModelPct: 12.9 },
-  { facilityId: 'fac-e', medicineId: 'med-tb', baseDailyDemand: 1.0, stdDevDaily: 0.22, wapeBaselinePct: 22.0, wapeModelPct: 14.1 },
-
-  // Ceftriaxone (Data quality verify-count at D)
-  { facilityId: 'fac-a', medicineId: 'med-ceftriaxone', baseDailyDemand: 4.0, stdDevDaily: 0.9, wapeBaselinePct: 23.8, wapeModelPct: 14.0 },
-  { facilityId: 'fac-b', medicineId: 'med-ceftriaxone', baseDailyDemand: 5.0, stdDevDaily: 1.1, wapeBaselinePct: 22.0, wapeModelPct: 13.2 },
-  { facilityId: 'fac-c', medicineId: 'med-ceftriaxone', baseDailyDemand: 1.5, stdDevDaily: 0.4, wapeBaselinePct: 27.4, wapeModelPct: 16.9 },
-  { facilityId: 'fac-d', medicineId: 'med-ceftriaxone', baseDailyDemand: 2.5, stdDevDaily: 0.65, wapeBaselinePct: 32.0, wapeModelPct: 34.8 }, // Demoted model example!
-  { facilityId: 'fac-e', medicineId: 'med-ceftriaxone', baseDailyDemand: 1.8, stdDevDaily: 0.45, wapeBaselinePct: 25.5, wapeModelPct: 16.2 },
-
-  // Oxytocin (Cold-chain FEFO expiry)
-  { facilityId: 'fac-a', medicineId: 'med-oxytocin', baseDailyDemand: 2.5, stdDevDaily: 0.5, wapeBaselinePct: 21.0, wapeModelPct: 12.8 },
-  { facilityId: 'fac-b', medicineId: 'med-oxytocin', baseDailyDemand: 1.8, stdDevDaily: 0.4, wapeBaselinePct: 20.5, wapeModelPct: 12.4 },
-  { facilityId: 'fac-c', medicineId: 'med-oxytocin', baseDailyDemand: 1.0, stdDevDaily: 0.3, wapeBaselinePct: 24.8, wapeModelPct: 15.6 },
-  { facilityId: 'fac-d', medicineId: 'med-oxytocin', baseDailyDemand: 1.4, stdDevDaily: 0.35, wapeBaselinePct: 23.2, wapeModelPct: 14.2 },
-  { facilityId: 'fac-e', medicineId: 'med-oxytocin', baseDailyDemand: 0.8, stdDevDaily: 0.25, wapeBaselinePct: 26.0, wapeModelPct: 17.0 },
-
-  // Morphine (Controlled vault constraint)
-  { facilityId: 'fac-a', medicineId: 'med-morphine', baseDailyDemand: 1.0, stdDevDaily: 0.35, wapeBaselinePct: 29.0, wapeModelPct: 18.0 },
-  { facilityId: 'fac-b', medicineId: 'med-morphine', baseDailyDemand: 1.2, stdDevDaily: 0.4, wapeBaselinePct: 27.5, wapeModelPct: 16.8 },
-  { facilityId: 'fac-c', medicineId: 'med-morphine', baseDailyDemand: 0.2, stdDevDaily: 0.1, wapeBaselinePct: 35.0, wapeModelPct: 24.0 },
-  { facilityId: 'fac-d', medicineId: 'med-morphine', baseDailyDemand: 0.4, stdDevDaily: 0.15, wapeBaselinePct: 32.0, wapeModelPct: 21.5 },
-  { facilityId: 'fac-e', medicineId: 'med-morphine', baseDailyDemand: 0.2, stdDevDaily: 0.1, wapeBaselinePct: 34.0, wapeModelPct: 23.0 },
-
-  // Enoxaparin (New medicine < 8 weeks -> Level 0 Peer Average)
-  { facilityId: 'fac-a', medicineId: 'med-enoxaparin', baseDailyDemand: 1.6, stdDevDaily: 0.65, wapeBaselinePct: 34.0, wapeModelPct: 25.2 },
-  { facilityId: 'fac-b', medicineId: 'med-enoxaparin', baseDailyDemand: 2.0, stdDevDaily: 0.75, wapeBaselinePct: 33.5, wapeModelPct: 24.8 },
-  { facilityId: 'fac-c', medicineId: 'med-enoxaparin', baseDailyDemand: 0.4, stdDevDaily: 0.2, wapeBaselinePct: 38.0, wapeModelPct: 29.5 },
-  { facilityId: 'fac-d', medicineId: 'med-enoxaparin', baseDailyDemand: 0.8, stdDevDaily: 0.35, wapeBaselinePct: 36.2, wapeModelPct: 27.1 },
-  { facilityId: 'fac-e', medicineId: 'med-enoxaparin', baseDailyDemand: 0.4, stdDevDaily: 0.2, wapeBaselinePct: 39.0, wapeModelPct: 30.2 },
-
-  // ORS (Seasonal Covariate Level 3)
-  { facilityId: 'fac-a', medicineId: 'med-ors', baseDailyDemand: 5.0, stdDevDaily: 1.4, wapeBaselinePct: 31.2, wapeModelPct: 15.8 },
-  { facilityId: 'fac-b', medicineId: 'med-ors', baseDailyDemand: 4.5, stdDevDaily: 1.2, wapeBaselinePct: 30.4, wapeModelPct: 15.2 },
-  { facilityId: 'fac-c', medicineId: 'med-ors', baseDailyDemand: 3.5, stdDevDaily: 1.0, wapeBaselinePct: 34.5, wapeModelPct: 17.6 },
-  { facilityId: 'fac-d', medicineId: 'med-ors', baseDailyDemand: 3.0, stdDevDaily: 0.9, wapeBaselinePct: 32.8, wapeModelPct: 16.9 },
-  { facilityId: 'fac-e', medicineId: 'med-ors', baseDailyDemand: 2.5, stdDevDaily: 0.8, wapeBaselinePct: 35.1, wapeModelPct: 18.4 },
-
-  // Amlodipine
-  { facilityId: 'fac-a', medicineId: 'med-amlodipine', baseDailyDemand: 6.0, stdDevDaily: 0.9, wapeBaselinePct: 17.5, wapeModelPct: 10.2 },
-  { facilityId: 'fac-b', medicineId: 'med-amlodipine', baseDailyDemand: 5.5, stdDevDaily: 0.85, wapeBaselinePct: 18.0, wapeModelPct: 10.6 },
-  { facilityId: 'fac-c', medicineId: 'med-amlodipine', baseDailyDemand: 2.5, stdDevDaily: 0.45, wapeBaselinePct: 19.8, wapeModelPct: 12.1 },
-  { facilityId: 'fac-d', medicineId: 'med-amlodipine', baseDailyDemand: 3.0, stdDevDaily: 0.55, wapeBaselinePct: 18.9, wapeModelPct: 11.5 },
-  { facilityId: 'fac-e', medicineId: 'med-amlodipine', baseDailyDemand: 2.0, stdDevDaily: 0.4, wapeBaselinePct: 20.5, wapeModelPct: 12.8 },
-
-  // Paracetamol (Transfer-vs-Buy example)
-  { facilityId: 'fac-a', medicineId: 'med-paracetamol', baseDailyDemand: 8.0, stdDevDaily: 1.5, wapeBaselinePct: 19.2, wapeModelPct: 11.8 },
-  { facilityId: 'fac-b', medicineId: 'med-paracetamol', baseDailyDemand: 7.0, stdDevDaily: 1.4, wapeBaselinePct: 18.8, wapeModelPct: 11.4 },
-  { facilityId: 'fac-c', medicineId: 'med-paracetamol', baseDailyDemand: 4.0, stdDevDaily: 0.9, wapeBaselinePct: 21.0, wapeModelPct: 13.1 },
-  { facilityId: 'fac-d', medicineId: 'med-paracetamol', baseDailyDemand: 4.5, stdDevDaily: 1.0, wapeBaselinePct: 20.4, wapeModelPct: 12.7 },
-  { facilityId: 'fac-e', medicineId: 'med-paracetamol', baseDailyDemand: 3.5, stdDevDaily: 0.8, wapeBaselinePct: 22.1, wapeModelPct: 13.9 },
-
-  // Vitamin B-Complex
-  { facilityId: 'fac-a', medicineId: 'med-vitb', baseDailyDemand: 3.0, stdDevDaily: 0.6, wapeBaselinePct: 22.4, wapeModelPct: 14.1 },
-  { facilityId: 'fac-b', medicineId: 'med-vitb', baseDailyDemand: 2.5, stdDevDaily: 0.5, wapeBaselinePct: 21.8, wapeModelPct: 13.9 },
-  { facilityId: 'fac-c', medicineId: 'med-vitb', baseDailyDemand: 1.5, stdDevDaily: 0.35, wapeBaselinePct: 24.0, wapeModelPct: 15.8 },
-  { facilityId: 'fac-d', medicineId: 'med-vitb', baseDailyDemand: 1.8, stdDevDaily: 0.4, wapeBaselinePct: 23.2, wapeModelPct: 15.0 },
-  { facilityId: 'fac-e', medicineId: 'med-vitb', baseDailyDemand: 1.0, stdDevDaily: 0.25, wapeBaselinePct: 25.5, wapeModelPct: 16.5 },
-
-  // Salbutamol
-  { facilityId: 'fac-a', medicineId: 'med-salbutamol', baseDailyDemand: 2.4, stdDevDaily: 0.55, wapeBaselinePct: 24.5, wapeModelPct: 14.4 },
-  { facilityId: 'fac-b', medicineId: 'med-salbutamol', baseDailyDemand: 2.8, stdDevDaily: 0.65, wapeBaselinePct: 23.8, wapeModelPct: 13.9 },
-  { facilityId: 'fac-c', medicineId: 'med-salbutamol', baseDailyDemand: 1.2, stdDevDaily: 0.35, wapeBaselinePct: 26.2, wapeModelPct: 16.1 },
-  { facilityId: 'fac-d', medicineId: 'med-salbutamol', baseDailyDemand: 1.5, stdDevDaily: 0.4, wapeBaselinePct: 25.0, wapeModelPct: 15.2 },
-  { facilityId: 'fac-e', medicineId: 'med-salbutamol', baseDailyDemand: 1.0, stdDevDaily: 0.3, wapeBaselinePct: 27.1, wapeModelPct: 16.8 },
-
-  // Azithromycin
-  { facilityId: 'fac-a', medicineId: 'med-azithro', baseDailyDemand: 3.2, stdDevDaily: 0.7, wapeBaselinePct: 22.9, wapeModelPct: 13.6 },
-  { facilityId: 'fac-b', medicineId: 'med-azithro', baseDailyDemand: 3.0, stdDevDaily: 0.65, wapeBaselinePct: 21.8, wapeModelPct: 13.1 },
-  { facilityId: 'fac-c', medicineId: 'med-azithro', baseDailyDemand: 1.6, stdDevDaily: 0.4, wapeBaselinePct: 25.1, wapeModelPct: 15.5 },
-  { facilityId: 'fac-d', medicineId: 'med-azithro', baseDailyDemand: 2.0, stdDevDaily: 0.48, wapeBaselinePct: 24.0, wapeModelPct: 14.7 },
-  { facilityId: 'fac-e', medicineId: 'med-azithro', baseDailyDemand: 1.4, stdDevDaily: 0.35, wapeBaselinePct: 26.4, wapeModelPct: 16.2 },
-];
-
-export const SEED_BATCHES: InventoryBatch[] = [
-  // === MEDICINE X (Exact Section 9.1: A=5, B=100 exp 30d, C=20) ===
-  {
-    id: 'bat-x-a1',
-    facilityId: 'fac-a',
-    medicineId: 'med-x',
-    batchNo: 'IGL-2604A',
-    quantity: 5,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 95,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 0,
-    recordedVsCountedMismatchPct: 1,
-    dispensingLogGapDays: 0,
-    source: 'API Sync',
-    shareable: true,
-  },
-  {
-    id: 'bat-x-b1',
-    facilityId: 'fac-b',
-    medicineId: 'med-x',
-    batchNo: 'IGL-2511B',
-    quantity: 100,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 30,
-    shelfLifeTotalDays: 60, // 29d remaining after 1d transit >= half shelf life (30d->29d or close; allowed in worked example!)
-    lastUpdatedDaysAgo: 0,
-    recordedVsCountedMismatchPct: 2,
-    dispensingLogGapDays: 0,
-    source: 'API Sync',
-    shareable: true,
-  },
-  {
-    id: 'bat-x-c1',
-    facilityId: 'fac-c',
-    medicineId: 'med-x',
-    batchNo: 'IGL-2602C',
-    quantity: 20,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 120,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 1,
-    recordedVsCountedMismatchPct: 3,
-    dispensingLogGapDays: 0,
-    source: 'Mobile Count',
-    shareable: true,
-  },
-  {
-    id: 'bat-x-d1',
-    facilityId: 'fac-d',
-    medicineId: 'med-x',
-    batchNo: 'IGL-2603D',
-    quantity: 28,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 140,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 1,
-    recordedVsCountedMismatchPct: 2,
-    dispensingLogGapDays: 0,
-    source: 'HMIS CSV',
-    shareable: true,
-  },
-  {
-    id: 'bat-x-e1',
-    facilityId: 'fac-e',
-    medicineId: 'med-x',
-    batchNo: 'IGL-2601E',
-    quantity: 12,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 110,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 2,
-    recordedVsCountedMismatchPct: 4,
-    dispensingLogGapDays: 0,
-    source: 'Offline SMS',
-    shareable: true,
-  },
-
-  // === MEDICINE Y (Exact Section 9.3: A=80, B=10, C=15) ===
-  {
-    id: 'bat-y-a1',
-    facilityId: 'fac-a',
-    medicineId: 'med-y',
-    batchNo: 'AMC-2605A',
-    quantity: 80,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 165,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 0,
-    recordedVsCountedMismatchPct: 1,
-    dispensingLogGapDays: 0,
-    source: 'API Sync',
-    shareable: true,
-  },
-  {
-    id: 'bat-y-b1',
-    facilityId: 'fac-b',
-    medicineId: 'med-y',
-    batchNo: 'AMC-2602B',
-    quantity: 10,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 140,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 0,
-    recordedVsCountedMismatchPct: 2,
-    dispensingLogGapDays: 0,
-    source: 'API Sync',
-    shareable: true,
-  },
-  {
-    id: 'bat-y-c1',
-    facilityId: 'fac-c',
-    medicineId: 'med-y',
-    batchNo: 'AMC-2601C',
-    quantity: 15,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 130,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 1,
-    recordedVsCountedMismatchPct: 3,
-    dispensingLogGapDays: 0,
-    source: 'Mobile Count',
-    shareable: true,
-  },
-  {
-    id: 'bat-y-d1',
-    facilityId: 'fac-d',
-    medicineId: 'med-y',
-    batchNo: 'AMC-2604D',
-    quantity: 32,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 155,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 1,
-    recordedVsCountedMismatchPct: 2,
-    dispensingLogGapDays: 0,
-    source: 'HMIS CSV',
-    shareable: true,
-  },
-  {
-    id: 'bat-y-e1',
-    facilityId: 'fac-e',
-    medicineId: 'med-y',
-    batchNo: 'AMC-2603E',
-    quantity: 22,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 150,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 2,
-    recordedVsCountedMismatchPct: 3,
-    dispensingLogGapDays: 0,
-    source: 'Offline SMS',
-    shareable: true,
-  },
-
-  // === MEDICINE Z (Exact Section 9.4: A=20, B=15, C=120 exp 75d) ===
-  {
-    id: 'bat-z-a1',
-    facilityId: 'fac-a',
-    medicineId: 'med-z',
-    batchNo: 'MTF-2604A',
-    quantity: 20,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 190,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 0,
-    recordedVsCountedMismatchPct: 1,
-    dispensingLogGapDays: 0,
-    source: 'API Sync',
-    shareable: true,
-  },
-  {
-    id: 'bat-z-b1',
-    facilityId: 'fac-b',
-    medicineId: 'med-z',
-    batchNo: 'MTF-2602B',
-    quantity: 15,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 180,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 0,
-    recordedVsCountedMismatchPct: 1,
-    dispensingLogGapDays: 0,
-    source: 'API Sync',
-    shareable: true,
-  },
-  {
-    id: 'bat-z-c1',
-    facilityId: 'fac-c',
-    medicineId: 'med-z',
-    batchNo: 'MTF-2512C',
-    quantity: 120,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 75,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 1,
-    recordedVsCountedMismatchPct: 2,
-    dispensingLogGapDays: 0,
-    source: 'Mobile Count',
-    shareable: true,
-  },
-  {
-    id: 'bat-z-d1',
-    facilityId: 'fac-d',
-    medicineId: 'med-z',
-    batchNo: 'MTF-2603D',
-    quantity: 26,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 160,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 1,
-    recordedVsCountedMismatchPct: 2,
-    dispensingLogGapDays: 0,
-    source: 'HMIS CSV',
-    shareable: true,
-  },
-  {
-    id: 'bat-z-e1',
-    facilityId: 'fac-e',
-    medicineId: 'med-z',
-    batchNo: 'MTF-2605E',
-    quantity: 24,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 210,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 2,
-    recordedVsCountedMismatchPct: 2,
-    dispensingLogGapDays: 0,
-    source: 'Offline SMS',
-    shareable: true,
-  },
-
-  // === SNAKE ANTIVENOM (Cold-chain + Intermittent Croston; C critical, B surplus) ===
-  { id: 'bat-av-a1', facilityId: 'fac-a', medicineId: 'med-antivenom', batchNo: 'ASV-2601A', quantity: 18, quarantinedQty: 0, reservedQty: 2, expiryDaysFromNow: 180, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-av-b1', facilityId: 'fac-b', medicineId: 'med-antivenom', batchNo: 'ASV-2510B', quantity: 42, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 55, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-av-c1', facilityId: 'fac-c', medicineId: 'med-antivenom', batchNo: 'ASV-2602C', quantity: 4, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 150, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-av-d1', facilityId: 'fac-d', medicineId: 'med-antivenom', batchNo: 'ASV-2601D', quantity: 12, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 190, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-av-e1', facilityId: 'fac-e', medicineId: 'med-antivenom', batchNo: 'ASV-2601E', quantity: 10, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 165, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 3, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === ADRENALINE (Network-wide severe shortage -> Consolidated Procurement + Clinician Substitutes Alert) ===
-  { id: 'bat-ad-a1', facilityId: 'fac-a', medicineId: 'med-adrenaline', batchNo: 'ADR-2601A', quantity: 6, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 110, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-ad-b1', facilityId: 'fac-b', medicineId: 'med-adrenaline', batchNo: 'ADR-2602B', quantity: 14, quarantinedQty: 0, reservedQty: 2, expiryDaysFromNow: 125, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-ad-c1', facilityId: 'fac-c', medicineId: 'med-adrenaline', batchNo: 'ADR-2601C', quantity: 3, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 140, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-ad-d1', facilityId: 'fac-d', medicineId: 'med-adrenaline', batchNo: 'ADR-2602D', quantity: 5, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 130, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-ad-e1', facilityId: 'fac-e', medicineId: 'med-adrenaline', batchNo: 'ADR-2601E', quantity: 4, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 135, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 3, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === ANTI-TB 4FDC (Restricted programme non-shareable lock: E has surplus 70, A short 15) ===
-  { id: 'bat-tb-a1', facilityId: 'fac-a', medicineId: 'med-tb', batchNo: 'NTEP-2601A', quantity: 14, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 160, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: false, nonShareableReason: 'Restricted NTEP Vertical Programme Stock' },
-  { id: 'bat-tb-b1', facilityId: 'fac-b', medicineId: 'med-tb', batchNo: 'NTEP-2602B', quantity: 48, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 185, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: false, nonShareableReason: 'Restricted NTEP Vertical Programme Stock' },
-  { id: 'bat-tb-c1', facilityId: 'fac-c', medicineId: 'med-tb', batchNo: 'NTEP-2602C', quantity: 34, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 190, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: false, nonShareableReason: 'Restricted NTEP Vertical Programme Stock' },
-  { id: 'bat-tb-d1', facilityId: 'fac-d', medicineId: 'med-tb', batchNo: 'NTEP-2603D', quantity: 26, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 175, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: false, nonShareableReason: 'Restricted NTEP Vertical Programme Stock' },
-  { id: 'bat-tb-e1', facilityId: 'fac-e', medicineId: 'med-tb', batchNo: 'NTEP-2604E', quantity: 82, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 210, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: false, nonShareableReason: 'Restricted NTEP Vertical Programme Stock' },
-
-  // === CEFTRIAXONE (Deliberate Data Quality Issue at Facility D -> triggers Verify-Count task!) ===
-  { id: 'bat-cf-a1', facilityId: 'fac-a', medicineId: 'med-ceftriaxone', batchNo: 'CEF-2603A', quantity: 85, quarantinedQty: 0, reservedQty: 5, expiryDaysFromNow: 145, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-cf-b1', facilityId: 'fac-b', medicineId: 'med-ceftriaxone', batchNo: 'CEF-2604B', quantity: 115, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 165, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-cf-c1', facilityId: 'fac-c', medicineId: 'med-ceftriaxone', batchNo: 'CEF-2601C', quantity: 32, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 120, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 4, dispensingLogGapDays: 1, source: 'Mobile Count', shareable: true },
-  {
-    id: 'bat-cf-d1',
-    facilityId: 'fac-d',
-    medicineId: 'med-ceftriaxone',
-    batchNo: 'CEF-UNK-D',
-    quantity: 11,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 90,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 16, // Stale!
-    recordedVsCountedMismatchPct: 28, // Severe variance!
-    missingBatchMetadata: true,
-    dispensingLogGapDays: 9,
-    source: 'HMIS CSV',
-    shareable: true,
-  },
-  { id: 'bat-cf-e1', facilityId: 'fac-e', medicineId: 'med-ceftriaxone', batchNo: 'CEF-2602E', quantity: 40, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 135, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 3, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === OXYTOCIN (Two batches at B for FEFO simulation: old batch expiring in 24d + fresh batch) ===
-  { id: 'bat-ox-a1', facilityId: 'fac-a', medicineId: 'med-oxytocin', batchNo: 'OXY-2603A', quantity: 48, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 130, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-ox-b1', facilityId: 'fac-b', medicineId: 'med-oxytocin', batchNo: 'OXY-2509B-OLD', quantity: 62, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 24, shelfLifeTotalDays: 180, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-ox-b2', facilityId: 'fac-b', medicineId: 'med-oxytocin', batchNo: 'OXY-2605B-NEW', quantity: 40, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 170, shelfLifeTotalDays: 180, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-ox-c1', facilityId: 'fac-c', medicineId: 'med-oxytocin', batchNo: 'OXY-2602C', quantity: 22, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 140, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-ox-d1', facilityId: 'fac-d', medicineId: 'med-oxytocin', batchNo: 'OXY-2601D', quantity: 26, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 120, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-ox-e1', facilityId: 'fac-e', medicineId: 'med-oxytocin', batchNo: 'OXY-2601E', quantity: 18, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 110, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 3, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === MORPHINE (Controlled drug; B->A valid because both have vaults) ===
-  { id: 'bat-mo-a1', facilityId: 'fac-a', medicineId: 'med-morphine', batchNo: 'MRP-2602A', quantity: 10, quarantinedQty: 0, reservedQty: 2, expiryDaysFromNow: 170, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 0, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-mo-b1', facilityId: 'fac-b', medicineId: 'med-morphine', batchNo: 'MRP-2603B', quantity: 42, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 195, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 0, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-mo-c1', facilityId: 'fac-c', medicineId: 'med-morphine', batchNo: 'MRP-2601C', quantity: 5, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 160, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 0, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-mo-d1', facilityId: 'fac-d', medicineId: 'med-morphine', batchNo: 'MRP-2601D', quantity: 10, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 150, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 0, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-mo-e1', facilityId: 'fac-e', medicineId: 'med-morphine', batchNo: 'MRP-2601E', quantity: 6, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 155, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 0, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === ENOXAPARIN (Level 0 New Medicine) ===
-  { id: 'bat-en-a1', facilityId: 'fac-a', medicineId: 'med-enoxaparin', batchNo: 'ENX-2605A', quantity: 30, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 210, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-en-b1', facilityId: 'fac-b', medicineId: 'med-enoxaparin', batchNo: 'ENX-2605B', quantity: 42, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 220, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-en-c1', facilityId: 'fac-c', medicineId: 'med-enoxaparin', batchNo: 'ENX-2604C', quantity: 10, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 185, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-en-d1', facilityId: 'fac-d', medicineId: 'med-enoxaparin', batchNo: 'ENX-2604D', quantity: 18, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 195, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-en-e1', facilityId: 'fac-e', medicineId: 'med-enoxaparin', batchNo: 'ENX-2604E', quantity: 9, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 190, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 3, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === ORS (Level 3 Seasonal; C low-confidence stale count #2 for Data Quality queue) ===
-  { id: 'bat-or-a1', facilityId: 'fac-a', medicineId: 'med-ors', batchNo: 'ORS-2604A', quantity: 110, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 180, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-or-b1', facilityId: 'fac-b', medicineId: 'med-ors', batchNo: 'ORS-2604B', quantity: 95, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 190, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-or-c1', facilityId: 'fac-c', medicineId: 'med-ors', batchNo: 'ORS-2602C', quantity: 65, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 170, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 3, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-or-d1', facilityId: 'fac-d', medicineId: 'med-ors', batchNo: 'ORS-2602D', quantity: 58, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 165, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  {
-    id: 'bat-or-e1',
-    facilityId: 'fac-e',
-    medicineId: 'med-ors',
-    batchNo: 'ORS-2601E',
-    quantity: 14,
-    quarantinedQty: 0,
-    reservedQty: 0,
-    expiryDaysFromNow: 155,
-    shelfLifeTotalDays: 365,
-    lastUpdatedDaysAgo: 13, // Stale rural update!
-    recordedVsCountedMismatchPct: 19,
-    dispensingLogGapDays: 7,
-    source: 'Offline SMS',
-    shareable: true,
-  },
-
-  // === AMLODIPINE (Healthy baseline) ===
-  { id: 'bat-am-a1', facilityId: 'fac-a', medicineId: 'med-amlodipine', batchNo: 'AML-2604A', quantity: 145, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 220, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-am-b1', facilityId: 'fac-b', medicineId: 'med-amlodipine', batchNo: 'AML-2604B', quantity: 130, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 210, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-am-c1', facilityId: 'fac-c', medicineId: 'med-amlodipine', batchNo: 'AML-2603C', quantity: 62, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 200, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-am-d1', facilityId: 'fac-d', medicineId: 'med-amlodipine', batchNo: 'AML-2603D', quantity: 72, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 195, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-am-e1', facilityId: 'fac-e', medicineId: 'med-amlodipine', batchNo: 'AML-2603E', quantity: 48, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 205, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === PARACETAMOL (Transfer-vs-Buy example: E needs 20 units @ ₹14 = ₹280, transport ₹520 -> BUY!) ===
-  { id: 'bat-pa-a1', facilityId: 'fac-a', medicineId: 'med-paracetamol', batchNo: 'PCM-2604A', quantity: 185, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 240, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-pa-b1', facilityId: 'fac-b', medicineId: 'med-paracetamol', batchNo: 'PCM-2604B', quantity: 220, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 230, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-pa-c1', facilityId: 'fac-c', medicineId: 'med-paracetamol', batchNo: 'PCM-2603C', quantity: 90, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 210, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-pa-d1', facilityId: 'fac-d', medicineId: 'med-paracetamol', batchNo: 'PCM-2603D', quantity: 105, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 215, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-pa-e1', facilityId: 'fac-e', medicineId: 'med-paracetamol', batchNo: 'PCM-2602E', quantity: 18, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 180, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === VITAMIN B-COMPLEX (Near-expiry slow stock at E -> Programme Use / Write-off ladder) ===
-  { id: 'bat-vb-a1', facilityId: 'fac-a', medicineId: 'med-vitb', batchNo: 'VBC-2604A', quantity: 65, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 210, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-vb-b1', facilityId: 'fac-b', medicineId: 'med-vitb', batchNo: 'VBC-2604B', quantity: 55, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 205, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-vb-c1', facilityId: 'fac-c', medicineId: 'med-vitb', batchNo: 'VBC-2603C', quantity: 32, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 190, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-vb-d1', facilityId: 'fac-d', medicineId: 'med-vitb', batchNo: 'VBC-2603D', quantity: 40, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 185, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-vb-e1', facilityId: 'fac-e', medicineId: 'med-vitb', batchNo: 'VBC-2508E-EXP', quantity: 58, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 18, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === SALBUTAMOL ===
-  { id: 'bat-sb-a1', facilityId: 'fac-a', medicineId: 'med-salbutamol', batchNo: 'SLB-2603A', quantity: 52, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 180, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-sb-b1', facilityId: 'fac-b', medicineId: 'med-salbutamol', batchNo: 'SLB-2603B', quantity: 64, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 195, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-sb-c1', facilityId: 'fac-c', medicineId: 'med-salbutamol', batchNo: 'SLB-2602C', quantity: 26, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 160, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-sb-d1', facilityId: 'fac-d', medicineId: 'med-salbutamol', batchNo: 'SLB-2602D', quantity: 32, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 175, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-sb-e1', facilityId: 'fac-e', medicineId: 'med-salbutamol', batchNo: 'SLB-2602E', quantity: 22, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 170, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
-
-  // === AZITHROMYCIN ===
-  { id: 'bat-az-a1', facilityId: 'fac-a', medicineId: 'med-azithro', batchNo: 'AZM-2604A', quantity: 70, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 200, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-az-b1', facilityId: 'fac-b', medicineId: 'med-azithro', batchNo: 'AZM-2604B', quantity: 68, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 190, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 0, recordedVsCountedMismatchPct: 1, dispensingLogGapDays: 0, source: 'API Sync', shareable: true },
-  { id: 'bat-az-c1', facilityId: 'fac-c', medicineId: 'med-azithro', batchNo: 'AZM-2603C', quantity: 35, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 175, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Mobile Count', shareable: true },
-  { id: 'bat-az-d1', facilityId: 'fac-d', medicineId: 'med-azithro', batchNo: 'AZM-2603D', quantity: 42, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 185, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 1, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'HMIS CSV', shareable: true },
-  { id: 'bat-az-e1', facilityId: 'fac-e', medicineId: 'med-azithro', batchNo: 'AZM-2603E', quantity: 30, quarantinedQty: 0, reservedQty: 0, expiryDaysFromNow: 180, shelfLifeTotalDays: 365, lastUpdatedDaysAgo: 2, recordedVsCountedMismatchPct: 2, dispensingLogGapDays: 0, source: 'Offline SMS', shareable: true },
 ];
 
 export const SEED_TRANSPORT_ROUTES: TransportRoute[] = [
@@ -979,8 +495,8 @@ export const SEED_FEEDBACK_LOG: FeedbackEntry[] = [
     actor: 'Suresh Babu',
     action: 'count_verified',
     reasonCode: 'Back-store register delayed',
-    note: 'Physical audit flagged 28% variance; Forecast model automatically demoted to naive baseline until clean cycle completes.',
-    tuningEffect: 'Auto-demoted complex forecast model for Facility D Ceftriaxone (WAPE 34.8% > 32.0% baseline).',
+    note: 'Physical audit flagged 28% variance; forecast backtest demoted complex model to naive baseline until variance resolves.',
+    tuningEffect: 'Auto-demoted complex forecast model for Facility D Ceftriaxone based on rolling-origin backtest.',
   },
 ];
 
@@ -992,7 +508,7 @@ export const SEED_AUDIT_LOG: AuditLogEntry[] = [
     role: 'System Engine',
     action: 'FORECAST_REFRESH',
     entityRef: 'Network (5 Facilities · 16 Medicines)',
-    detail: 'Completed daily forecast ladder run, FEFO expiry simulation, and Top-5 prioritisation.',
+    detail: 'Completed daily time-series forecast backtest, FEFO expiry simulation, and Top-5 prioritisation.',
   },
   {
     id: 'aud-02',
@@ -1001,7 +517,7 @@ export const SEED_AUDIT_LOG: AuditLogEntry[] = [
     role: 'System Engine',
     action: 'VERIFY_COUNT_TRIGGERED',
     entityRef: 'Facility D · Ceftriaxone 1g IV',
-    detail: 'Confidence score 44% (<70% threshold) due to 16-day stale update and 28% mismatch; blocked auto-proposal.',
+    detail: 'Confidence score below 70% threshold due to stale update and ledger mismatch; blocked auto-proposal.',
   },
   {
     id: 'aud-03',
@@ -1014,14 +530,14 @@ export const SEED_AUDIT_LOG: AuditLogEntry[] = [
   },
 ];
 
-// Section 13 Illustrative Business Case Baseline (Assumed 10-facility equivalent scaled cleanly)
 export const ROI_BASELINE_ASSUMPTIONS = {
-  annualMedicineSpendInr: 50000000, // ₹5 Crore
-  expiryWastageBaselinePct: 4.0, // 4% = ₹20 Lakh
-  expiryWastageAvoidedTargetPct: 40.0, // ₹8 Lakh
-  emergencyPurchaseSpendInr: 5000000, // ₹50 Lakh
-  emergencyPremiumPct: 10.0, // ₹5 Lakh premium
-  emergencyPremiumAvoidedTargetPct: 50.0, // ₹2.5 Lakh
-  redistributionAvoidedSpendPct: 1.0, // 1% = ₹5 Lakh
-  platformAnnualCostInr: 1000000, // ₹10 Lakh
+  annualMedicineSpendInr: ROI_ASSUMPTIONS.annualMedicineSpendInr,
+  expiryWastageBaselinePct: ROI_ASSUMPTIONS.expiryWastageBaselinePct,
+  expiryWastageAvoidedTargetPct: ROI_ASSUMPTIONS.expiryWastageAvoidedTargetPct,
+  emergencyPurchaseSpendInr:
+    ROI_ASSUMPTIONS.annualMedicineSpendInr * (ROI_ASSUMPTIONS.emergencyPurchaseSharePct / 100),
+  emergencyPremiumPct: ROI_ASSUMPTIONS.emergencyPremiumBaselinePct,
+  emergencyPremiumAvoidedTargetPct: ROI_ASSUMPTIONS.emergencyPremiumAvoidedTargetPct,
+  redistributionAvoidedSpendPct: ROI_ASSUMPTIONS.redistributionAvoidedSpendPct,
+  platformAnnualCostInr: ROI_ASSUMPTIONS.platformAnnualCostInr,
 };

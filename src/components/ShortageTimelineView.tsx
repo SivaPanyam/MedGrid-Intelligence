@@ -22,10 +22,9 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
-  buildHistoricalConsumption,
   buildShortageTrajectory,
   type EngineResult,
-} from '../engine/supplyEngine';
+} from '../engine';
 import { fetchWhatIfAdvisory } from '../services/aiService';
 import type {
   Facility,
@@ -91,9 +90,8 @@ export function ShortageTimelineView({
   }, [forecast, incomingQty, arrivalDay]);
 
   const historicalData = useMemo(() => {
-    if (!forecast) return [];
-    return buildHistoricalConsumption(forecast, medicine);
-  }, [forecast, medicine]);
+    return forecast?.historyChartPoints ?? [];
+  }, [forecast]);
 
   const historyStats = useMemo(() => {
     const zeroWindows = historicalData.filter((d) => d.dispensed === 0).length;
@@ -118,32 +116,18 @@ export function ShortageTimelineView({
     setAdvisoryLoading(true);
     setAdvisoryError(null);
     try {
-      const scenarioContext = {
-        facility: facility.shortName,
-        medicine: medicine.name,
-        tier: medicine.tier,
-        forecastMethod: forecast.methodLabel,
-        usableStock: forecast.usableStock,
-        expectedDailyDemand: forecast.expectedDailyDemand,
-        predictionInterval80Pct: [forecast.piLowDaily, forecast.piHighDaily],
-        daysOfCover: forecast.daysOfCover,
-        stockoutRangeDays: [forecast.stockoutDayWorst, forecast.stockoutDayExpected, forecast.stockoutDayBest],
-        p90LeadTimeDays: forecast.leadTimeP90,
-        dataConfidencePct: forecast.dataConfidencePct,
-        medicineYOutbreakActive: overrides.medicineYOutbreak,
-        medicineXScenario: overrides.medicineXScenario,
-        extraTransitDelayDays: overrides.extraTransitDays,
-        activeProposalsForMedicine: medProposals.map((p) => ({
-          type: p.type,
-          title: p.title,
-          status: p.status,
-          quantity: p.quantity,
-          slaLabel: p.slaLabel,
-          substitutes: p.substitutes || [],
-        })),
-      };
+      const scenarioSummary = `${facility.shortName} · ${medicine.name} (Scenario: ${overrides.medicineXScenario}, Y Outbreak: ${
+        overrides.medicineYOutbreak ? 'Active' : 'Off'
+      }, Extra Transit: +${overrides.extraTransitDays}d)`;
 
-      const res = await fetchWhatIfAdvisory(scenarioContext, question);
+      const res = await fetchWhatIfAdvisory(
+        {
+          medicineId: selectedMedicineId,
+          scenarioSummary,
+          overrides,
+        },
+        question
+      );
       setAdvisory(res.advisory);
     } catch (err) {
       setAdvisoryError(err instanceof Error ? err.message : 'Unable to reach Gemini What-If Advisor.');
@@ -712,6 +696,12 @@ export function ShortageTimelineView({
 
             {advisory && !advisoryLoading && (
               <div className="space-y-3 border-t border-slate-200 pt-3 text-xs text-slate-700">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                  <span className="font-mono">
+                    Source: {advisory.source === 'AI-written' ? 'AI-written (Verified)' : 'Template'}
+                    {advisory.model ? ` · ${advisory.model}` : ''}
+                  </span>
+                </div>
                 <p className="text-sm font-medium text-slate-900">{advisory.scenarioAssessment}</p>
                 <ul className="space-y-1.5 list-disc pl-4 text-slate-700">
                   {advisory.recommendedAdjustments.map((adj, idx) => (

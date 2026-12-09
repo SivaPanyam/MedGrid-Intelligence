@@ -3,24 +3,44 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Menu, PlayCircle, X } from 'lucide-react';
 import {
   DEMO_SCRIPT_STEPS,
   DemoWalkthroughBar,
   type DemoStep,
 } from './components/DemoWalkthroughBar';
-import { DataQualityOfflineView } from './components/DataQualityOfflineView';
-import { DistrictRoiView } from './components/DistrictRoiView';
-import { ExpiryTransfersView } from './components/ExpiryTransfersView';
-import { InventoryClinicalView } from './components/InventoryClinicalView';
-import { OverviewView } from './components/OverviewView';
-import { ProcurementView } from './components/ProcurementView';
-import { ShortageTimelineView } from './components/ShortageTimelineView';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import { SidebarNav } from './components/SidebarNav';
 import { WhyApprovalDrawer } from './components/WhyApprovalDrawer';
 import { ROLES, useSupplyStore, type NavViewId } from './hooks/useSupplyStore';
 import type { RoleId } from './types/supply';
+
+// Code-split views so the initial main JS chunk stays compact (<500 kB)
+const OverviewView = lazy(() =>
+  import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
+);
+const ShortageTimelineView = lazy(() =>
+  import('./components/ShortageTimelineView').then((m) => ({ default: m.ShortageTimelineView }))
+);
+const ExpiryTransfersView = lazy(() =>
+  import('./components/ExpiryTransfersView').then((m) => ({ default: m.ExpiryTransfersView }))
+);
+const ProcurementView = lazy(() =>
+  import('./components/ProcurementView').then((m) => ({ default: m.ProcurementView }))
+);
+const InventoryClinicalView = lazy(() =>
+  import('./components/InventoryClinicalView').then((m) => ({ default: m.InventoryClinicalView }))
+);
+const DataQualityOfflineView = lazy(() =>
+  import('./components/DataQualityOfflineView').then((m) => ({
+    default: m.DataQualityOfflineView,
+  }))
+);
+const DistrictRoiView = lazy(() =>
+  import('./components/DistrictRoiView').then((m) => ({ default: m.DistrictRoiView }))
+);
 
 const VIEW_BREADCRUMBS: Record<NavViewId, string> = {
   overview: 'Action Center · Top-5 & Network Heatmap',
@@ -32,19 +52,23 @@ const VIEW_BREADCRUMBS: Record<NavViewId, string> = {
   district_roi: 'District Benchmarking, ₹ ROI & Reports',
 };
 
-export default function App() {
+function ViewFallback() {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+      Loading clinical supply module…
+    </div>
+  );
+}
+
+function MedGridWorkspace() {
   const store = useSupplyStore();
   const [activeView, setActiveView] = useState<NavViewId>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Selected proposal ID for slide-over Why & Approval Drawer
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
-
-  // Selected Facility + Medicine for Shortage Timeline
   const [timelineFacilityId, setTimelineFacilityId] = useState<string>('fac-a');
   const [timelineMedicineId, setTimelineMedicineId] = useState<string>('med-x');
 
-  // Optional 5-Minute Prototype Demo Guide (Section 16)
   const [showDemoGuide, setShowDemoGuide] = useState<boolean>(false);
   const [demoStep, setDemoStep] = useState<number>(1);
   const [highlightSection, setHighlightSection] = useState<'heatmap' | 'top5' | null>(null);
@@ -115,7 +139,6 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFC] text-slate-900">
-      {/* Desktop Persistent Sidebar */}
       <div className="hidden lg:flex">
         <SidebarNav
           activeView={activeView}
@@ -130,11 +153,11 @@ export default function App() {
         />
       </div>
 
-      {/* Mobile Drawer Sidebar */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="relative flex w-64 max-w-full flex-col bg-white shadow-xl">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation menu"
               className="absolute right-3 top-4 rounded p-1.5 text-slate-500 hover:bg-slate-100"
@@ -163,12 +186,11 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Clean Contextual Top Bar */}
-        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-6 border-b border-slate-200 bg-white px-4 sm:px-6">
+        <header className="no-print sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
               className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
@@ -179,15 +201,19 @@ export default function App() {
               <span className="hidden sm:inline text-slate-400 whitespace-nowrap">
                 Mysuru–Mandya District Network
               </span>
-              <span className="hidden sm:inline text-slate-300" aria-hidden="true">/</span>
+              <span className="hidden sm:inline text-slate-300" aria-hidden="true">
+                /
+              </span>
               <h1 className="font-display font-semibold text-slate-900 truncate">
                 {VIEW_BREADCRUMBS[activeView]}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <PWAInstallButton />
             <button
+              type="button"
               onClick={() => {
                 if (!showDemoGuide) {
                   setShowDemoGuide(true);
@@ -209,7 +235,6 @@ export default function App() {
           </div>
         </header>
 
-        {/* Optional Collapsible 5-Minute Prototype Walkthrough */}
         {showDemoGuide && (
           <DemoWalkthroughBar
             activeStep={demoStep}
@@ -221,128 +246,134 @@ export default function App() {
           />
         )}
 
-        {/* Active View Viewport */}
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
-          {activeView === 'overview' && (
-            <OverviewView
-              facilities={store.facilities}
-              medicines={store.medicines}
-              engine={store.engine}
-              onSelectProposal={(p) => setSelectedProposalId(p.id)}
-              onInspectForecast={(facId, medId) => {
-                setTimelineFacilityId(facId);
-                setTimelineMedicineId(medId);
-                setActiveView('timeline');
-              }}
-              highlightSection={highlightSection}
-            />
-          )}
+          <Suspense fallback={<ViewFallback />}>
+            {activeView === 'overview' && (
+              <OverviewView
+                facilities={store.facilities}
+                medicines={store.medicines}
+                engine={store.engine}
+                onSelectProposal={(p) => setSelectedProposalId(p.id)}
+                onInspectForecast={(facId, medId) => {
+                  setTimelineFacilityId(facId);
+                  setTimelineMedicineId(medId);
+                  setActiveView('timeline');
+                }}
+                highlightSection={highlightSection}
+              />
+            )}
 
-          {activeView === 'timeline' && (
-            <ShortageTimelineView
-              facilities={store.facilities}
-              medicines={store.medicines}
-              engine={store.engine}
-              overrides={store.overrides}
-              selectedFacilityId={timelineFacilityId}
-              selectedMedicineId={timelineMedicineId}
-              onChangeSelection={(facId, medId) => {
-                setTimelineFacilityId(facId);
-                setTimelineMedicineId(medId);
-              }}
-              onUpdateOverrides={store.updateOverrides}
-              onSetCustomDemandMultiplier={store.setCustomDemandMultiplier}
-              onSelectProposal={(p) => setSelectedProposalId(p.id)}
-            />
-          )}
+            {activeView === 'timeline' && (
+              <ShortageTimelineView
+                facilities={store.facilities}
+                medicines={store.medicines}
+                engine={store.engine}
+                overrides={store.overrides}
+                selectedFacilityId={timelineFacilityId}
+                selectedMedicineId={timelineMedicineId}
+                onChangeSelection={(facId, medId) => {
+                  setTimelineFacilityId(facId);
+                  setTimelineMedicineId(medId);
+                }}
+                onUpdateOverrides={store.updateOverrides}
+                onSetCustomDemandMultiplier={store.setCustomDemandMultiplier}
+                onSelectProposal={(p) => setSelectedProposalId(p.id)}
+              />
+            )}
 
-          {activeView === 'expiry_transfers' && (
-            <ExpiryTransfersView
-              facilities={store.facilities}
-              medicines={store.medicines}
-              engine={store.engine}
-              credits={store.credits}
-              onSelectProposal={(p) => setSelectedProposalId(p.id)}
-              onDispatch={store.dispatchTransfer}
-              onDispatchRouteManifest={store.dispatchRouteManifest}
-              onConfirmReceipt={store.confirmReceipt}
-              onToggleShareable={store.toggleMedicineShareable}
-              onExecuteExpiryAction={store.executeExpiryAction}
-            />
-          )}
+            {activeView === 'expiry_transfers' && (
+              <ExpiryTransfersView
+                facilities={store.facilities}
+                medicines={store.medicines}
+                engine={store.engine}
+                credits={store.credits}
+                onSelectProposal={(p) => setSelectedProposalId(p.id)}
+                onDispatch={store.dispatchTransfer}
+                onDispatchRouteManifest={store.dispatchRouteManifest}
+                onConfirmReceipt={store.confirmReceipt}
+                onToggleShareable={store.toggleMedicineShareable}
+                onExecuteExpiryAction={store.executeExpiryAction}
+              />
+            )}
 
-          {activeView === 'procurement' && (
-            <ProcurementView
-              facilities={store.facilities}
-              medicines={store.medicines}
-              suppliers={store.suppliers}
-              budgets={store.budgets}
-              engine={store.engine}
-              overrides={store.overrides}
-              onToggleYOutbreak={() =>
-                store.updateOverrides({ medicineYOutbreak: !store.overrides.medicineYOutbreak })
-              }
-              onSelectProposal={(p) => setSelectedProposalId(p.id)}
-              onApprove={(p, qty) => store.approveProposal(p, qty, false)}
-              onReceivePo={store.receiveProcurementOrder}
-            />
-          )}
+            {activeView === 'procurement' && (
+              <ProcurementView
+                facilities={store.facilities}
+                medicines={store.medicines}
+                suppliers={store.suppliers}
+                budgets={store.budgets}
+                engine={store.engine}
+                overrides={store.overrides}
+                onToggleYOutbreak={() =>
+                  store.updateOverrides({ medicineYOutbreak: !store.overrides.medicineYOutbreak })
+                }
+                onSelectProposal={(p) => setSelectedProposalId(p.id)}
+                onApprove={(p, qty) => store.approveProposal(p, qty, false)}
+                onReceivePo={store.receiveProcurementOrder}
+              />
+            )}
 
-          {activeView === 'inventory_clinical' && (
-            <InventoryClinicalView
-              facilities={store.facilities}
-              medicines={store.medicines}
-              batches={store.batches}
-              engine={store.engine}
-              slaHoursElapsed={store.overrides.slaHoursElapsed}
-              onSetMedicineTier={store.setMedicineTier}
-              onUpdateSubstitutes={store.updateMedicineSubstitutes}
-              onRecordDispensing={store.recordDispensing}
-              onUpdateBatchHolds={store.updateBatchQuarantineReserve}
-              onSimulateSlaAdvance={store.simulateSlaAdvance}
-              onSelectProposal={(p) => setSelectedProposalId(p.id)}
-            />
-          )}
+            {activeView === 'inventory_clinical' && (
+              <InventoryClinicalView
+                facilities={store.facilities}
+                medicines={store.medicines}
+                batches={store.batches}
+                engine={store.engine}
+                slaHoursElapsed={store.overrides.slaHoursElapsed}
+                onSetMedicineTier={store.setMedicineTier}
+                onUpdateSubstitutes={store.updateMedicineSubstitutes}
+                onRecordDispensing={store.recordDispensing}
+                onUpdateBatchHolds={store.updateBatchQuarantineReserve}
+                onSimulateSlaAdvance={store.simulateSlaAdvance}
+                onSelectProposal={(p) => setSelectedProposalId(p.id)}
+              />
+            )}
 
-          {activeView === 'data_quality' && (
-            <DataQualityOfflineView
-              facilities={store.facilities}
-              medicines={store.medicines}
-              batches={store.batches}
-              engine={store.engine}
-              feedback={store.feedback}
-              auditLog={store.auditLog}
-              offlineQueue={store.offlineQueue}
-              offlineMode={store.offlineMode}
-              onSetOfflineMode={store.setOfflineMode}
-              onVerifyCount={store.verifyPhysicalCount}
-              onSubmitOfflineCount={store.submitOfflineCount}
-              onSyncOfflineQueue={store.syncOfflineQueue}
-              onImportCsv={store.importCsvBatches}
-              onImportFhir={store.importFhirInventoryReport}
-              onSelectProposal={(p) => setSelectedProposalId(p.id)}
-            />
-          )}
+            {activeView === 'data_quality' && (
+              <DataQualityOfflineView
+                facilities={store.facilities}
+                medicines={store.medicines}
+                batches={store.batches}
+                engine={store.engine}
+                feedback={store.feedback}
+                auditLog={store.auditLog}
+                auditVerification={store.auditVerification}
+                offlineQueue={store.offlineQueue}
+                offlineMode={store.offlineMode}
+                browserOnline={store.browserOnline}
+                onSetOfflineMode={store.setOfflineMode}
+                onVerifyCount={store.verifyPhysicalCount}
+                onSubmitOfflineCount={store.submitOfflineCount}
+                onSyncOfflineQueue={store.syncOfflineQueue}
+                onImportCsv={store.importCsvBatches}
+                onImportConsumption={store.importValidatedConsumption}
+                onImportFhir={store.importFhirInventoryReport}
+                onVerifyAuditChain={store.verifyAuditChain}
+                onSelectProposal={(p) => setSelectedProposalId(p.id)}
+              />
+            )}
 
-          {activeView === 'district_roi' && (
-            <DistrictRoiView
-              facilities={store.facilities}
-              medicines={store.medicines}
-              engine={store.engine}
-              credits={store.credits}
-              feedback={store.feedback}
-              extraRealizedSavingsInr={store.extraRealizedSavingsInr}
-            />
-          )}
+            {activeView === 'district_roi' && (
+              <DistrictRoiView
+                facilities={store.facilities}
+                medicines={store.medicines}
+                engine={store.engine}
+                credits={store.credits}
+                feedback={store.feedback}
+                overrides={store.overrides}
+                extraRealizedSavingsInr={store.extraRealizedSavingsInr}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 
-      {/* Slide-Over Why & Approval Drawer */}
       <WhyApprovalDrawer
         proposal={selectedProposal}
         facilities={store.facilities}
         medicines={store.medicines}
         roleLabel={store.activeRole.label}
+        overrides={store.overrides}
         medicineXTier={store.overrides.medicineXTier}
         onSetMedicineXTier={store.setMedicineXTier}
         onClose={() => setSelectedProposalId(null)}
@@ -354,10 +385,10 @@ export default function App() {
         onVerifyCount={store.verifyPhysicalCount}
       />
 
-      {/* Non-intrusive Action Confirmation Toast */}
       {store.toast && (
         <div
           role="status"
+          aria-live="polite"
           className={`no-print fixed bottom-5 right-5 z-50 max-w-md rounded-lg border px-4 py-3 text-xs font-medium shadow-lg ${
             store.toast.tone === 'amber'
               ? 'border-amber-300 bg-amber-50 text-amber-950'
@@ -370,5 +401,13 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MedGridWorkspace />
+    </ErrorBoundary>
   );
 }

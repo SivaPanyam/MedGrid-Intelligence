@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -16,6 +16,7 @@ import type {
   Facility,
   Medicine,
   ProposalItem,
+  SimulationOverrides,
   WhyBriefingResponse,
 } from '../types/supply';
 import { formatInrExact } from '../utils/format';
@@ -25,6 +26,7 @@ interface WhyApprovalDrawerProps {
   facilities: Facility[];
   medicines: Medicine[];
   roleLabel: string;
+  overrides?: SimulationOverrides;
   medicineXTier: CriticalityTier;
   onSetMedicineXTier: (tier: CriticalityTier) => void;
   onClose: () => void;
@@ -65,6 +67,7 @@ export function WhyApprovalDrawer({
   facilities,
   medicines,
   roleLabel,
+  overrides,
   medicineXTier,
   onSetMedicineXTier,
   onClose,
@@ -91,9 +94,11 @@ export function WhyApprovalDrawer({
   const [briefing, setBriefing] = useState<WhyBriefingResponse | null>(null);
   const [briefingLoading, setBriefingLoading] = useState(false);
   const [briefingError, setBriefingError] = useState<string | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!proposal) return;
+    openerRef.current = document.activeElement as HTMLElement | null;
     setEditedQty(proposal.quantity);
     setShowRejectForm(null);
     setNote('');
@@ -104,7 +109,37 @@ export function WhyApprovalDrawer({
     setCountedQty(proposal.quantity);
     setExpiryDays(120);
     setBatchNo(proposal.batchNo || '');
+    return () => {
+      openerRef.current?.focus?.();
+    };
   }, [proposal?.id, proposal?.quantity]);
+
+  // WP9 Keyboard shortcuts: Escape closes, 'a' approves pending transfer/PO, 'r' opens decline form
+  useEffect(() => {
+    if (!proposal) return;
+    const handleKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (inInput || e.metaKey || e.ctrlKey || e.altKey) return;
+      const canAct =
+        (proposal.status === 'proposed' || proposal.status === 'acknowledged') &&
+        proposal.type !== 'verify_count';
+      if (e.key.toLowerCase() === 'a' && canAct) {
+        e.preventDefault();
+        onApprove(proposal, editedQty || proposal.quantity, proposal.fastTrackEligible);
+      } else if (e.key.toLowerCase() === 'r' && canAct) {
+        e.preventDefault();
+        setShowRejectForm('rejected');
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [editedQty, onApprove, onClose, proposal]);
 
   if (!proposal) return null;
 
@@ -118,7 +153,7 @@ export function WhyApprovalDrawer({
     setBriefingLoading(true);
     setBriefingError(null);
     try {
-      const res = await fetchWhyBriefing(proposal, roleLabel);
+      const res = await fetchWhyBriefing(proposal, roleLabel, overrides);
       setBriefing(res.briefing);
     } catch (err) {
       setBriefingError(err instanceof Error ? err.message : 'Unable to generate Gemini briefing.');
@@ -269,6 +304,12 @@ export function WhyApprovalDrawer({
 
             {briefing && !briefingLoading && (
               <div className="space-y-3 border-t border-teal-200/70 pt-3 text-sm text-slate-700">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-teal-800">
+                  <span>
+                    Source: {briefing.source === 'AI-written' ? 'AI-written (Verified)' : 'Template'}
+                    {briefing.model ? ` · ${briefing.model}` : ''}
+                  </span>
+                </div>
                 <p className="font-semibold text-slate-900">{briefing.headline}</p>
                 <p>{briefing.clinicalSummary}</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
@@ -388,15 +429,20 @@ export function WhyApprovalDrawer({
                   </p>
                 </div>
                 <div className="rounded-md border border-slate-200 bg-white p-3">
-                  <p className="text-[11px] text-slate-500">Safety Lock</p>
+                  <p className="text-[11px] text-slate-500">Safety Lock &amp; Target</p>
                   <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-emerald-700">
                     {proposal.donorPreview.safetyLockPassed ? 'Protected' : 'Check'}
                   </p>
                   <p className="font-mono text-[11px] tabular-nums text-slate-500">
-                    Min {proposal.donorPreview.safetyStockUnits}u ({proposal.donorPreview.safetyStockDays}d)
+                    Lock {proposal.donorPreview.hardLockMinUnits}u ({proposal.donorPreview.safetyStockUnits}u+{proposal.donorPreview.transitDemandUnits}u) · Target {proposal.donorPreview.targetUnits}u ({proposal.donorPreview.targetDays}d)
                   </p>
                 </div>
               </div>
+              {proposal.savingsFormula && (
+                <p className="text-[11px] font-mono text-slate-500">
+                  Savings ₹{proposal.savingsInr.toLocaleString('en-IN')} · Formula: {proposal.savingsFormula}
+                </p>
+              )}
             </section>
           )}
 

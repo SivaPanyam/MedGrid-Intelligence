@@ -1,0 +1,9 @@
+facility_id,medicine_id,batch_no,quantity,expiry_days_from_now,quarantined_qty,reserved_qty,shelf_life_total_days,shareable,last_updated_days_ago,mismatch_pct,dispensing_gap_days
+fac-a,med-x,IGL-2604A,5,95,0,0,365,true,0,1,0
+fac-b,med-x,IGL-2511B,100,30,0,0,60,true,0,2,0
+fac-c,med-x,IGL-2602C,20,120,0,0,365,true,1,3,0
+fac-d,med-ceftriaxone,CEF-2608D-VERIFIED,48,150,0,0,365,true,0,1,0
+fac-e,med-ors,ORS-2608E-VERIFIED,62,175,0,0,365,true,0,2,0
+fac-a,med-y,AMC-2605A,80,165,0,0,365,true,0,1,0
+fac-b,med-y,AMC-2602B,10,140,0,0,365,true,0,2,0
+fac-c,med-z,MTF-2512C,120,75,0,0,365,true,1,2,0
