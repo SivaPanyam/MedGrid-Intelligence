@@ -197,15 +197,16 @@ function MedGridWorkspace() {
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
+              aria-expanded={mobileMenuOpen}
               className="rounded-md p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-slate-400 whitespace-nowrap">
+              <span className="hidden sm:inline text-slate-600 whitespace-nowrap">
                 Mysuru–Mandya District Network
               </span>
-              <span className="hidden sm:inline text-slate-300" aria-hidden="true">
+              <span className="hidden sm:inline text-slate-400" aria-hidden="true">
                 /
               </span>
               <h1 className="font-display font-semibold text-slate-900 truncate">
@@ -218,6 +219,8 @@ function MedGridWorkspace() {
             <PWAInstallButton />
             <button
               type="button"
+              aria-pressed={showDemoGuide}
+              aria-expanded={showDemoGuide}
               onClick={() => {
                 if (!showDemoGuide) {
                   setShowDemoGuide(true);
@@ -233,7 +236,7 @@ function MedGridWorkspace() {
                   : 'bg-teal-700 text-white hover:bg-teal-800'
               }`}
             >
-              <PlayCircle className="h-3.5 w-3.5" />
+              <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
               {showDemoGuide ? 'Hide Demo Guide' : '5-Min Demo Guide'}
             </button>
           </div>

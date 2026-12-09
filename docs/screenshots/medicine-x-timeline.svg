@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 560" role="img" aria-labelledby="title desc">
+  <title id="title">MedGrid Intelligence Medicine X 30-Day Forecast and Why Drawer Preview</title>
+  <desc id="desc">Split view showing Medicine X 30-day depletion trajectory with 80 percent prediction interval on the left and the Why and Approval drawer with Donor Safety Lock and verified AI briefing on the right.</desc>
+  <rect width="1120" height="560" fill="#f8fafc" rx="12" />
+
+  <!-- Left panel: Forecast Chart -->
+  <rect x="24" y="24" width="624" height="512" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="48" y="56" font-family="Inter, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">30-Day Depletion Forecast — Insulin Glargine (Med X)</text>
+  <text x="48" y="76" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">District General Hospital (Facility A) · SES Rolling-Origin Backtest (WAPE 9.4%)</text>
+
+  <!-- Chart axes -->
+  <line x1="76" y1="120" x2="76" y2="390" stroke="#cbd5e1" stroke-width="1.5" />
+  <line x1="76" y1="390" x2="612" y2="390" stroke="#cbd5e1" stroke-width="1.5" />
+  <!-- Safety Stock Line -->
+  <line x1="76" y1="322" x2="612" y2="322" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="5 5" />
+  <text x="466" y="314" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#b45309">Safety Buffer (14 units)</text>
+
+  <!-- 80% PI band -->
+  <polygon points="76,248 160,310 230,368 270,390 198,390 150,350 76,278" fill="#fee2e2" opacity="0.8" />
+  <!-- Baseline depletion line (no action -> stockout Day 3) -->
+  <polyline points="76,262 155,332 230,390 612,390" fill="none" stroke="#dc2626" stroke-width="2.5" />
+  <!-- With 20-unit transfer line -->
+  <polyline points="76,262 110,192 220,248 360,312 500,356 612,374" fill="none" stroke="#0f766e" stroke-width="3" />
+
+  <!-- Annotations -->
+  <circle cx="230" cy="390" r="5" fill="#dc2626" />
+  <text x="200" y="410" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" fill="#b91c1c">Day 3 Stockout (No Action)</text>
+  <circle cx="110" cy="192" r="5" fill="#0f766e" />
+  <text x="122" y="186" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" fill="#0f766e">+20 units received from Fac B</text>
+
+  <!-- Accessible data table disclosure -->
+  <rect x="48" y="446" width="576" height="68" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="64" y="472" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#0f766e">▸ View accessible data table (30 rows) · aria-expanded="false"</text>
+  <text x="64" y="494" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">Screen-reader &amp; keyboard accessible tabular fallback included on every chart.</text>
+
+  <!-- Right Panel: Why & Approval Drawer -->
+  <rect x="668" y="24" width="428" height="512" rx="10" fill="#ffffff" stroke="#0f766e" stroke-width="2" />
+  <text x="692" y="56" font-family="Inter, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Why &amp; Approval Drawer</text>
+  <rect x="960" y="38" width="112" height="24" rx="12" fill="#f0fdfa" stroke="#5eead4" />
+  <text x="972" y="54" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="700" fill="#0f766e">AI-written (Verified)</text>
+
+  <text x="692" y="84" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Transfer 20 units Insulin Glargine (Med X)</text>
+  <text x="692" y="102" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">Mandya Taluk (B) → District General (A) · 4h Fast Track</text>
+
+  <!-- Donor Safety Lock card -->
+  <rect x="692" y="120" width="380" height="106" rx="8" fill="#f0fdfa" stroke="#99f6e4" />
+  <text x="708" y="142" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#115e59">HARD DONOR SAFETY LOCK · PASSED</text>
+  <text x="708" y="164" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#334155">Before transfer: 60 units (19.7d cover)</text>
+  <text x="708" y="184" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#334155">After transfer: 40 units (13.1d cover) ≥ 12-unit lock</text>
+  <text x="708" y="204" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#0f766e">20 expiring units rescued · +24 Donor Credits earned</text>
+
+  <!-- Verified AI Briefing -->
+  <rect x="692" y="242" width="380" height="148" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="708" y="264" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#0f172a">Server-Verified Decision Briefing</text>
+  <text x="708" y="286" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#334155">• Facility A projects Tier 1 stockout by Day 3 (2.7d cover).</text>
+  <text x="708" y="306" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#334155">• Facility B holds 40 units expiring inside 30 days.</text>
+  <text x="708" y="326" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#334155">• Cold-chain 2–8°C van departs at 14:00 (2h transit).</text>
+  <text x="708" y="346" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#334155">• Every number verified against deterministic engine output.</text>
+  <text x="708" y="370" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#64748b">JWT-authenticated /api/ai/why-briefing · Per-user rate limit</text>
+
+  <!-- Action Buttons -->
+  <rect x="692" y="422" width="240" height="40" rx="8" fill="#0f766e" />
+  <text x="728" y="446" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#ffffff">Fast-Track Approve (A)</text>
+  <rect x="944" y="422" width="128" height="40" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+  <text x="984" y="446" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#334155">Decline</text>
+
+  <text x="692" y="494" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#64748b">Keyboard accessible: Tab focus-trapped · Enter approves · Esc closes</text>
+</svg>

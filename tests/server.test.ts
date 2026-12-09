@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -5,12 +6,39 @@ import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AiGeneratorClient } from '../server/ai/geminiService';
 import { createApp } from '../server/app';
+import {
+  createLoginLockoutTracker,
+  getJwtExpiresIn,
+  hashPassword,
+  signAuthToken,
+  verifyAuthToken,
+  verifyAuthTokenWithMeta,
+  verifyPassword,
+} from '../server/auth';
 import { openDatabase } from '../server/db/database';
+
+async function getDemoToken(
+  app: ReturnType<typeof createApp>['app'],
+  role: 'pharmacist' | 'donor_manager' | 'procurement' | 'logistics' = 'donor_manager',
+  demoSecret?: string
+): Promise<string> {
+  const req = request(app).post('/api/auth/demo-switch').send({ role });
+  if (demoSecret) req.set('X-Demo-Secret', demoSecret);
+  const res = await req.expect(200);
+  return res.body.token as string;
+}
 
 describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tests', () => {
   const tempFiles: string[] = [];
+  const origDemoSecret = process.env.DEMO_SHARED_SECRET;
+  const origJwtExpiresIn = process.env.JWT_EXPIRES_IN;
 
   afterEach(() => {
+    if (origDemoSecret === undefined) delete process.env.DEMO_SHARED_SECRET;
+    else process.env.DEMO_SHARED_SECRET = origDemoSecret;
+    if (origJwtExpiresIn === undefined) delete process.env.JWT_EXPIRES_IN;
+    else process.env.JWT_EXPIRES_IN = origJwtExpiresIn;
+
     while (tempFiles.length > 0) {
       const f = tempFiles.pop()!;
       for (const suffix of ['', '-wal', '-shm']) {
@@ -23,15 +51,25 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
     }
   });
 
-  it('serves /api/health and rejects invalid Zod payloads with 400', async () => {
+  it('serves /api/health, requires JWT login on /api/ai/*, and rejects invalid Zod payloads with 400', async () => {
     const { app, db } = createApp({ db: openDatabase(':memory:'), aiClient: null });
     try {
       const health = await request(app).get('/api/health').expect(200);
       expect(health.body.status).toBe('ok');
       expect(health.body.database).toBe('sqlite');
+      expect(health.body.geminiModelStatus).toBeDefined();
+
+      // Unauthenticated AI request MUST be rejected with 401
+      await request(app)
+        .post('/api/ai/why-briefing')
+        .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
+        .expect(401);
+
+      const token = await getDemoToken(app, 'donor_manager');
 
       const badBriefing = await request(app)
         .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
         .send({ proposalId: '' })
         .expect(400);
       expect(badBriefing.body.error).toBeTruthy();
@@ -46,31 +84,44 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
     }
   });
 
-  it('enforces AI rate limiting (429) and rejects forged proposal IDs with 404', async () => {
+  it('enforces per-user AI rate limiting (429) and rejects forged proposal IDs with 404', async () => {
     const { app, db } = createApp({
       db: openDatabase(':memory:'),
       aiClient: null,
       aiRateLimitMax: 2,
     });
     try {
+      const token = await getDemoToken(app, 'donor_manager');
+
       // Request 1: forged proposal ID -> 404 (server-side recomputation rejects unknown proposal)
       await request(app)
         .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
         .send({ proposalId: 'forged-proposal-9999' })
         .expect(404);
 
       // Request 2: real proposal ID -> 200 template fallback when no AI key/client configured
       const ok = await request(app)
         .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
         .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
         .expect(200);
       expect(ok.body.source).toBe('template');
 
-      // Request 3: exceeds aiRateLimitMax=2 -> 429
+      // Request 3 by same user: exceeds aiRateLimitMax=2 -> 429
       await request(app)
         .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
         .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
         .expect(429);
+
+      // Separate authenticated user has their own per-user AI quota -> 200
+      const pharmToken = await getDemoToken(app, 'pharmacist');
+      await request(app)
+        .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${pharmToken}`)
+        .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
+        .expect(200);
     } finally {
       db.close();
     }
@@ -90,8 +141,10 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
       aiTimeoutMs: 40,
     });
     try {
+      const token = await getDemoToken(slowSetup.app, 'donor_manager');
       const res = await request(slowSetup.app)
         .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
         .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
         .expect(200);
       expect(res.body.source).toBe('template');
@@ -119,8 +172,10 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
       aiClient: hallucinatingClient,
     });
     try {
+      const token = await getDemoToken(halSetup.app, 'donor_manager');
       const res = await request(halSetup.app)
         .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
         .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
         .expect(200);
       expect(calls).toBe(2); // attempt 1 + 1 corrective retry
@@ -148,12 +203,44 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
       aiClient: verifiedClient,
     });
     try {
+      const token = await getDemoToken(okSetup.app, 'donor_manager');
       const res = await request(okSetup.app)
         .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
         .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
         .expect(200);
       expect(res.body.source).toBe('AI-written');
       expect(res.body.headline).toContain('20-unit');
+
+      // Exercise what-if-advisor & monthly-report AI routes too (plus 400/404 validation paths)
+      await request(okSetup.app)
+        .post('/api/ai/what-if-advisor')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ medicineId: '', scenarioSummary: '' })
+        .expect(400);
+
+      await request(okSetup.app)
+        .post('/api/ai/what-if-advisor')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ medicineId: 'unknown-med-99', scenarioSummary: 'Demand spike test' })
+        .expect(404);
+
+      const whatIfRes = await request(okSetup.app)
+        .post('/api/ai/what-if-advisor')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          medicineId: 'med-x',
+          scenarioSummary: '30% seasonal demand surge across district',
+        })
+        .expect(200);
+      expect(whatIfRes.body.source).toBeTruthy();
+
+      const execRes = await request(okSetup.app)
+        .post('/api/ai/monthly-report')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ periodLabel: 'Q2 2026 Governance Brief' })
+        .expect(200);
+      expect(execRes.body.source).toBeTruthy();
     } finally {
       okSetup.db.close();
     }
@@ -200,11 +287,195 @@ describe('WP4 Server API, Auth/RBAC, AI Hardening, SQLite & Hash-Chain Audit Tes
     }
   });
 
+  it('enforces temporary account lockout after 5 failed logins and tight login rate limiting', async () => {
+    const { app, db } = createApp({
+      db: openDatabase(':memory:'),
+      aiClient: null,
+      loginRateLimitMax: 20, // keep IP limiter higher so we deterministically test the 5-failure lockout first
+    });
+    try {
+      for (let i = 0; i < 4; i++) {
+        await request(app)
+          .post('/api/auth/login')
+          .send({ username: 'pharmacist', password: 'wrong-password' })
+          .expect(401);
+      }
+
+      // 5th consecutive failure locks the account and returns 429 + Retry-After
+      const lockedRes = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'pharmacist', password: 'wrong-password' })
+        .expect(429);
+      expect(lockedRes.headers['retry-after']).toBeTruthy();
+      expect(lockedRes.body.error).toMatch(/locked/i);
+
+      // Even the correct password is rejected while locked out
+      await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'pharmacist', password: 'medgrid-demo-pharmacist' })
+        .expect(429);
+
+      // Audit trail logs AUTH_ACCOUNT_LOCKED
+      const stateRes = await request(app).get('/api/state').expect(200);
+      const lockoutAudit = stateRes.body.auditLog.find(
+        (a: { action: string }) => a.action === 'AUTH_ACCOUNT_LOCKED'
+      );
+      expect(lockoutAudit).toBeTruthy();
+    } finally {
+      db.close();
+    }
+
+    // Also verify the per-IP+username login rate limiter enforces the configured low ceiling
+    const rlSetup = createApp({
+      db: openDatabase(':memory:'),
+      aiClient: null,
+      loginRateLimitMax: 2,
+    });
+    try {
+      await request(rlSetup.app)
+        .post('/api/auth/login')
+        .send({ username: 'approver', password: 'bad' })
+        .expect(401);
+      await request(rlSetup.app)
+        .post('/api/auth/login')
+        .send({ username: 'approver', password: 'bad' })
+        .expect(401);
+      await request(rlSetup.app)
+        .post('/api/auth/login')
+        .send({ username: 'approver', password: 'bad' })
+        .expect(429);
+    } finally {
+      rlSetup.db.close();
+    }
+  });
+
+  it('supports JWT revocation on /api/auth/logout and token rotation on /api/auth/refresh', async () => {
+    const { app, db } = createApp({ db: openDatabase(':memory:'), aiClient: null });
+    try {
+      const login = await request(app)
+        .post('/api/auth/login')
+        .send({ username: 'approver', password: 'medgrid-demo-approver' })
+        .expect(200);
+      const initialToken = login.body.token as string;
+
+      // Refresh rotates the token and revokes the previous jti
+      const refreshRes = await request(app)
+        .post('/api/auth/refresh')
+        .set('Authorization', `Bearer ${initialToken}`)
+        .expect(200);
+      const rotatedToken = refreshRes.body.token as string;
+      expect(rotatedToken).toBeTruthy();
+      expect(rotatedToken).not.toBe(initialToken);
+
+      // Old token is now revoked -> 401
+      await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${initialToken}`)
+        .expect(401);
+
+      // Rotated token works -> 200
+      const meRes = await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${rotatedToken}`)
+        .expect(200);
+      expect(meRes.body.user.username).toBe('approver');
+
+      // Logout revokes the rotated token -> 401 on subsequent calls
+      await request(app)
+        .post('/api/auth/logout')
+        .set('Authorization', `Bearer ${rotatedToken}`)
+        .expect(200);
+
+      await request(app)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${rotatedToken}`)
+        .expect(401);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('enforces DEMO_SHARED_SECRET consistently across demo-switch, simulation/reset, and /api/ai/*', async () => {
+    process.env.DEMO_SHARED_SECRET = 'shared-secret-value-2026';
+    const { app, db } = createApp({ db: openDatabase(':memory:'), aiClient: null });
+    try {
+      // 1. /api/auth/demo-switch rejected without matching secret, succeeds with secret
+      await request(app).post('/api/auth/demo-switch').send({ role: 'donor_manager' }).expect(401);
+      const token = await getDemoToken(app, 'donor_manager', 'shared-secret-value-2026');
+
+      // 2. /api/ai/* rejected without matching secret even with valid JWT, succeeds with secret
+      await request(app)
+        .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
+        .expect(401);
+
+      await request(app)
+        .post('/api/ai/why-briefing')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Demo-Secret', 'shared-secret-value-2026')
+        .send({ proposalId: 'xfer-fac-b-to-fac-a-med-x' })
+        .expect(200);
+
+      // 3. /api/simulation/reset rejected without matching secret, succeeds with secret
+      await request(app)
+        .post('/api/simulation/reset')
+        .set('Authorization', `Bearer ${token}`)
+        .send({})
+        .expect(401);
+
+      await request(app)
+        .post('/api/simulation/reset')
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Demo-Secret', 'shared-secret-value-2026')
+        .send({})
+        .expect(200);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('covers auth helpers (lockout expiry, password edge cases, token metadata, JWT_EXPIRES_IN)', () => {
+    process.env.JWT_EXPIRES_IN = '1h';
+    expect(getJwtExpiresIn()).toBe('1h');
+    delete process.env.JWT_EXPIRES_IN;
+    expect(getJwtExpiresIn()).toBe('2h');
+
+    const hashed = hashPassword('clinical-secret');
+    expect(verifyPassword('clinical-secret', hashed)).toBe(true);
+    expect(verifyPassword('wrong-secret', hashed)).toBe(false);
+    expect(verifyPassword('clinical-secret', 'malformed-hash')).toBe(false);
+    expect(verifyPassword('clinical-secret', 'salt:short')).toBe(false);
+
+    const token = signAuthToken({
+      id: 'u-1',
+      username: 'tester',
+      displayName: 'Test User',
+      role: 'donor_manager',
+      facilityId: 'fac-b',
+    });
+    const meta = verifyAuthTokenWithMeta(token);
+    expect(meta?.jti).toBeTruthy();
+    expect(meta?.exp).toBeTypeOf('number');
+    expect(verifyAuthToken(token)?.username).toBe('tester');
+    expect(verifyAuthToken('not-a-valid-jwt')).toBeNull();
+
+    const tracker = createLoginLockoutTracker({ maxFailures: 2, lockoutMs: 5000 });
+    expect(tracker.checkLocked('alice', 1000).locked).toBe(false);
+    expect(tracker.recordFailure('alice', 1000).locked).toBe(false);
+    const second = tracker.recordFailure('alice', 1000);
+    expect(second.locked).toBe(true);
+    expect(second.retryAfterSec).toBe(5);
+    expect(tracker.checkLocked('alice', 3000).locked).toBe(true);
+    // Lockout expires cleanly after lockoutMs
+    expect(tracker.checkLocked('alice', 7000).locked).toBe(false);
+    tracker.recordFailure('bob', 1000);
+    tracker.reset('bob');
+    expect(tracker.checkLocked('bob', 1000).locked).toBe(false);
+  });
+
   it('persists approved state across SQLite reopen and detects direct SQL tampering via SHA-256 audit hash chain', async () => {
-    const dbPath = path.join(
-      os.tmpdir(),
-      `medgrid-test-${Date.now()}-${Math.random().toString(36).slice(2)}.db`
-    );
+    const dbPath = path.join(os.tmpdir(), `medgrid-test-${Date.now()}-${crypto.randomUUID()}.db`);
     tempFiles.push(dbPath);
 
     // Session 1: approve proposal and verify intact audit chain

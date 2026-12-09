@@ -2,11 +2,29 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AccessibleChartWrapper } from '../src/components/AccessibleChartWrapper';
+import {
+  computeRoiFromBaseline,
+  DEFAULT_THREE_MONTH_BASELINE,
+  RoiBaselineTemplate,
+} from '../src/components/roi/RoiBaselineTemplate';
+import { SidebarNav } from '../src/components/SidebarNav';
 import { WhyApprovalDrawer } from '../src/components/WhyApprovalDrawer';
 import { SEED_FACILITIES, SEED_MEDICINES } from '../src/data/seedNetwork';
+import { ROLES } from '../src/store/roles';
 import type { ProposalItem } from '../src/types/supply';
+
+vi.mock('recharts', async () => {
+  const actual = await vi.importActual<typeof import('recharts')>('recharts');
+  return {
+    ...actual,
+    ResponsiveContainer: ({ children }: { children: ReactNode }) => (
+      <div style={{ width: 640, height: 240 }}>{children}</div>
+    ),
+  };
+});
 
 vi.mock('../src/services/aiService', () => ({
   fetchWhyBriefing: vi.fn().mockResolvedValue({
@@ -18,7 +36,7 @@ vi.mock('../src/services/aiService', () => ({
       noActionConsequence: 'Risk of Tier 1 stockout within 3 days.',
       decisionChecklist: ['Verify cold-chain container'],
       source: 'AI-written',
-      model: 'gemini-3-flash-preview',
+      model: 'gemini-2.5-flash',
     },
   }),
 }));
@@ -139,7 +157,11 @@ describe('React Component Interaction Tests', () => {
       />
     );
 
-    await user.click(screen.getByRole('button', { name: 'Decline' }));
+    const declineBtn = screen.getByRole('button', { name: 'Decline' });
+    expect(declineBtn).toHaveAttribute('aria-expanded', 'false');
+    await user.click(declineBtn);
+    expect(declineBtn).toHaveAttribute('aria-expanded', 'true');
+
     const noteInput = screen.getByLabelText(/Optional Operator Note/i);
     await user.type(noteInput, 'Cold-chain vehicle delayed until tomorrow');
     await user.click(screen.getByRole('button', { name: /Confirm & Record Feedback/i }));
@@ -180,7 +202,8 @@ describe('React Component Interaction Tests', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('renders AccessibleChartWrapper with role="img" label and accessible tabular rows', () => {
+  it('renders AccessibleChartWrapper with role="img", aria-expanded toggle, and tabular rows', async () => {
+    const user = userEvent.setup();
     render(
       <AccessibleChartWrapper
         title="Annual Cost Leakage"
@@ -200,7 +223,78 @@ describe('React Component Interaction Tests', () => {
 
     expect(screen.getByRole('figure')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Annual Cost Leakage/i })).toBeInTheDocument();
-    expect(screen.getByText(/View accessible data table \(2 rows\)/i)).toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', {
+      name: /View accessible data table \(2 rows\)/i,
+    });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Expiry Wastage')).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Expiry Wastage')).toBeInTheDocument();
+  });
+
+  it('marks active navigation item with aria-current="page" in SidebarNav', async () => {
+    const user = userEvent.setup();
+    const onSelectView = vi.fn();
+
+    render(
+      <SidebarNav
+        activeView="timeline"
+        onSelectView={onSelectView}
+        activeRole={ROLES[0]}
+        onChangeRole={vi.fn()}
+        counts={{ top5: 5, expiryWatch: 2, procurement: 3, verifyCount: 1, escalated: 1 }}
+        onResetSimulation={vi.fn()}
+      />
+    );
+
+    const activeBtn = screen.getByRole('button', { name: /Shortage & What-If/i });
+    expect(activeBtn).toHaveAttribute('aria-current', 'page');
+
+    const overviewBtn = screen.getByRole('button', { name: /Action Center/i });
+    expect(overviewBtn).not.toHaveAttribute('aria-current');
+    await user.click(overviewBtn);
+    expect(onSelectView).toHaveBeenCalledWith('overview');
+  });
+
+  it('supports 3-month pre-pilot baseline ROI calculation and mode toggle in RoiBaselineTemplate', async () => {
+    const user = userEvent.setup();
+    const onChangeMode = vi.fn();
+    const onUpdateMonth = vi.fn();
+    const roi = computeRoiFromBaseline(DEFAULT_THREE_MONTH_BASELINE);
+
+    render(
+      <RoiBaselineTemplate
+        baseline={DEFAULT_THREE_MONTH_BASELINE}
+        roi={roi}
+        sliderSpendCr={5}
+        sliderExpiryPct={4}
+        onChangeMode={onChangeMode}
+        onUpdateMonth={onUpdateMonth}
+        onChangeSpendSlider={vi.fn()}
+        onChangeExpirySlider={vi.fn()}
+      />
+    );
+
+    const baselineBtn = screen.getByRole('button', { name: /3-Month Baseline/i });
+    const illustrativeBtn = screen.getByRole('button', { name: /Illustrative Model/i });
+    expect(baselineBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(illustrativeBtn).toHaveAttribute('aria-pressed', 'false');
+
+    const expiryInput = screen.getByLabelText(/Month -3 expiry write-off in INR/i);
+    fireEvent.change(expiryInput, { target: { value: '200000' } });
+    expect(onUpdateMonth).toHaveBeenCalledWith(0, 'expiryWriteoffInr', 200000);
+
+    await user.click(illustrativeBtn);
+    expect(onChangeMode).toHaveBeenCalledWith('illustrative');
+
+    // Also verify illustrative mode math path
+    const illustrativeRoi = computeRoiFromBaseline({
+      ...DEFAULT_THREE_MONTH_BASELINE,
+      mode: 'illustrative',
+    });
+    expect(illustrativeRoi.totalAnnualBenefit).toBeGreaterThan(0);
   });
 });

@@ -374,7 +374,7 @@ export function useInventoryActions({
             id:
               idx >= 0
                 ? merged[idx].id
-                : `bat-imp-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                : `bat-imp-${typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now()}`,
             source,
           };
           if (idx >= 0) merged[idx] = item;

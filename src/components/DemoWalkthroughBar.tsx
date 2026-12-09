@@ -119,6 +119,8 @@ export function DemoWalkthroughBar({ activeStep, onSelectStep, onClose }: DemoWa
             {DEMO_SCRIPT_STEPS.map((s) => (
               <button
                 key={s.step}
+                type="button"
+                aria-current={s.step === activeStep ? 'step' : undefined}
                 onClick={() => onSelectStep(s)}
                 className={`whitespace-nowrap shrink-0 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                   s.step === activeStep

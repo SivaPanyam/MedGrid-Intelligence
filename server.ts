@@ -10,8 +10,10 @@ const PORT = Number(process.env.PORT) || 3000;
 async function startServer() {
   const { app } = createApp();
 
+  // Verify configured Gemini model against live model list at startup (non-blocking)
+  void checkGeminiModelAvailability();
+
   if (process.env.NODE_ENV !== 'production') {
-    await checkGeminiModelAvailability();
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },

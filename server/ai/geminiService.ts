@@ -27,11 +27,26 @@ export interface AiGeneratorClient {
   }): Promise<string>;
 }
 
+export type GeminiModelCheckStatus = 'unchecked' | 'skipped' | 'verified' | 'unavailable' | 'error';
+
+let lastModelCheckStatus: GeminiModelCheckStatus = 'unchecked';
+
+export function getGeminiModelCheckStatus(): GeminiModelCheckStatus {
+  return lastModelCheckStatus;
+}
+
 /**
  * Default live Google GenAI SDK adapter with 15-second hard timeout.
  */
 function createLiveGeminiClient(apiKey: string): AiGeneratorClient {
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
   return {
     async generateJson({ model, systemInstruction, userPayload, responseSchema, timeoutMs }) {
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -48,7 +63,6 @@ function createLiveGeminiClient(apiKey: string): AiGeneratorClient {
           systemInstruction,
           responseMimeType: 'application/json',
           responseSchema,
-          temperature: 0.2,
         },
       });
 
@@ -67,27 +81,46 @@ export function getConfiguredGeminiModel(): string {
 }
 
 /**
- * Non-blocking startup diagnostic in dev: checks whether configured GEMINI_MODEL is valid.
+ * Non-blocking startup verification (dev and production): checks whether configured GEMINI_MODEL
+ * is available in the live Gemini model list and logs a clear warning if unavailable.
  */
-export async function checkGeminiModelAvailability(): Promise<void> {
+export async function checkGeminiModelAvailability(): Promise<GeminiModelCheckStatus> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || process.env.NODE_ENV === 'test') return;
+  if (!apiKey || process.env.NODE_ENV === 'test') {
+    lastModelCheckStatus = 'skipped';
+    return lastModelCheckStatus;
+  }
   const targetModel = getConfiguredGeminiModel();
   try {
-    const ai = new GoogleGenAI({ apiKey });
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
     const listPager = await ai.models.list();
     const names: string[] = [];
     for await (const m of listPager) {
       if (m.name) names.push(m.name.replace(/^models\//, ''));
-      if (names.length >= 40) break;
+      if (names.length >= 60) break;
     }
     if (names.length > 0 && !names.includes(targetModel)) {
+      lastModelCheckStatus = 'unavailable';
       console.warn(
-        `[MedGrid AI] Configured GEMINI_MODEL="${targetModel}" was not found in live model list. Falling back to templates if generation fails.`
+        `[MedGrid AI] WARNING: Configured GEMINI_MODEL="${targetModel}" was not found in the live Gemini model list (${names.slice(0, 6).join(', ')}...). Set GEMINI_MODEL to an available model; falling back to deterministic templates if generation fails.`
       );
+      return lastModelCheckStatus;
     }
-  } catch {
-    // Non-fatal in offline or restricted environments
+    lastModelCheckStatus = 'verified';
+    return lastModelCheckStatus;
+  } catch (err) {
+    lastModelCheckStatus = 'error';
+    console.warn(
+      `[MedGrid AI] Could not verify GEMINI_MODEL="${targetModel}" against live model list (${err instanceof Error ? err.message : 'network unavailable'}). Deterministic template fallback remains active.`
+    );
+    return lastModelCheckStatus;
   }
 }
 

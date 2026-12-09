@@ -22,10 +22,11 @@
     "clean": "rm -rf dist dist-server coverage",
     "lint": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "lint:eslint": "eslint src server server.ts",
-    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"server/**/*.ts\" server.ts \"tests/**/*.{ts,tsx}\"",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"server/**/*.ts\" server.ts \"tests/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"src/**/*.{ts,tsx}\" \"server/**/*.ts\" server.ts \"tests/**/*.{ts,tsx}\" \"e2e/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"server/**/*.ts\" server.ts \"tests/**/*.{ts,tsx}\" \"e2e/**/*.ts\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
     "db:seed": "tsx server/db/seed.ts"
   },
   "dependencies": {
@@ -49,6 +50,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

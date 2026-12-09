@@ -22,6 +22,9 @@ jobs:
       - name: Install dependencies cleanly (no --legacy-peer-deps)
         run: npm ci
 
+      - name: Security audit production dependencies (high/critical)
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Check formatting (Prettier)
         run: npm run format:check
 
@@ -31,7 +34,7 @@ jobs:
       - name: ESLint check
         run: npm run lint:eslint
 
-      - name: Run unit, golden, property, component, a11y, and server tests with coverage gate
+      - name: Run unit, golden, property, component, full-view axe, and server tests with coverage gate
         run: npm run test:coverage
 
       - name: Build client PWA and server bundles
@@ -39,3 +42,31 @@ jobs:
 
       - name: Verify production Docker image builds cleanly
         run: docker build -t medgrid-ci-test .
+
+  e2e-and-lighthouse:
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run real-browser Playwright E2E test (Medicine X keyboard approval)
+        run: npm run test:e2e
+
+      - name: Build production bundles for Lighthouse gate
+        run: npm run build
+
+      - name: Run Lighthouse accessibility gate (>= 90)
+        run: npx --yes @lhci/cli@0.15.1 autorun --config=./lighthouserc.json

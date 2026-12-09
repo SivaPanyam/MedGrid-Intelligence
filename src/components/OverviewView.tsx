@@ -187,8 +187,14 @@ export function OverviewView({
             </p>
           </div>
 
-          <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
+          <div
+            className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-1"
+            role="group"
+            aria-label="Action queue view filter"
+          >
             <button
+              type="button"
+              aria-pressed={queueTab === 'top5'}
               onClick={() => setQueueTab('top5')}
               className={`whitespace-nowrap rounded px-3 py-1 text-xs font-medium transition-colors ${
                 queueTab === 'top5'
@@ -199,6 +205,8 @@ export function OverviewView({
               Daily Top-5 ({engine.top5Actions.length})
             </button>
             <button
+              type="button"
+              aria-pressed={queueTab === 'backlog'}
               onClick={() => setQueueTab('backlog')}
               className={`whitespace-nowrap rounded px-3 py-1 text-xs font-medium transition-colors ${
                 queueTab === 'backlog'
@@ -217,6 +225,7 @@ export function OverviewView({
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
+                aria-label="Search backlog by medicine, facility, or type"
                 value={backlogSearch}
                 onChange={(e) => setBacklogSearch(e.target.value)}
                 placeholder="Search backlog by medicine, facility, or type..."
@@ -340,9 +349,13 @@ export function OverviewView({
 
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+              />
               <input
                 type="text"
+                aria-label="Filter medicines in network heatmap"
                 value={heatmapSearch}
                 onChange={(e) => setHeatmapSearch(e.target.value)}
                 placeholder="Filter medicine..."
@@ -350,10 +363,16 @@ export function OverviewView({
               />
             </div>
 
-            <div className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-1">
+            <div
+              className="flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 p-1"
+              role="group"
+              aria-label="Filter heatmap by clinical criticality tier"
+            >
               {(['all', 1, 2, 3] as const).map((tier) => (
                 <button
                   key={String(tier)}
+                  type="button"
+                  aria-pressed={tierFilter === tier}
                   onClick={() => setTierFilter(tier)}
                   className={`whitespace-nowrap rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                     tierFilter === tier

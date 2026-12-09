@@ -5,11 +5,21 @@ import type {
   WhatIfAdvisoryResponse,
   WhyBriefingResponse,
 } from '../types/supply';
+import { getAuthToken } from './apiClient';
 
 /**
- * WP5 Hardened AI Client: Sends only IDs and validated scenario overrides;
+ * WP5 Hardened AI Client: Sends only IDs and validated scenario overrides with Bearer JWT;
  * the server recomputes every clinical number from persisted state and verifies output fidelity.
  */
+
+function buildAiHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = getAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
 
 export async function fetchWhyBriefing(
   proposal: ProposalItem,
@@ -18,7 +28,7 @@ export async function fetchWhyBriefing(
 ): Promise<{ briefing: WhyBriefingResponse; model: string }> {
   const response = await fetch('/api/ai/why-briefing', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAiHeaders(),
     body: JSON.stringify({
       proposalId: proposal.id,
       roleName: roleLabel,
@@ -51,7 +61,7 @@ export async function fetchWhatIfAdvisory(
 
   const response = await fetch('/api/ai/what-if-advisor', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAiHeaders(),
     body: JSON.stringify({
       medicineId: scenarioContext.medicineId,
       scenarioSummary: summary.slice(0, 240),
@@ -76,7 +86,7 @@ export async function fetchMonthlyReportNarrative(
 ): Promise<{ report: MonthlyReportAIResponse; model: string }> {
   const response = await fetch('/api/ai/monthly-report', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: buildAiHeaders(),
     body: JSON.stringify({ periodLabel, overrides }),
   });
 

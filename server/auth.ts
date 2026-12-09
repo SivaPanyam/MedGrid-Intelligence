@@ -1,7 +1,9 @@
 import crypto from 'crypto';
+import type Database from 'better-sqlite3';
 import type { NextFunction, Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
+import jwt, { type SignOptions } from 'jsonwebtoken';
 import type { RoleId } from '../src/types/supply';
+import { isTokenRevoked } from './db/userStore';
 
 export interface AuthUser {
   id: string;
@@ -9,6 +11,12 @@ export interface AuthUser {
   displayName: string;
   role: RoleId;
   facilityId: string | null;
+}
+
+export interface VerifiedTokenPayload {
+  user: AuthUser;
+  jti: string | null;
+  exp: number | null;
 }
 
 export type PermissionAction =
@@ -62,6 +70,7 @@ const PERMISSION_MATRIX: Record<PermissionAction, RoleId[]> = {
 export const BLOCKED_DEMO_SWITCH_ROLES: ReadonlySet<RoleId> = new Set(['admin', 'cmo']);
 
 const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString('hex');
+const DEFAULT_JWT_EXPIRES_IN = '2h';
 
 /**
  * Resolves the JWT signing secret.
@@ -84,6 +93,10 @@ export function getJwtSecret(): string {
 /** Validates JWT secret configuration at server boot so misconfigured production deploys fail fast. */
 export function assertJwtSecretReady(): void {
   getJwtSecret();
+}
+
+export function getJwtExpiresIn(): SignOptions['expiresIn'] {
+  return (process.env.JWT_EXPIRES_IN?.trim() || DEFAULT_JWT_EXPIRES_IN) as SignOptions['expiresIn'];
 }
 
 /**
@@ -117,47 +130,126 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, stored);
 }
 
-export function signAuthToken(user: AuthUser): string {
+export function signAuthToken(
+  user: AuthUser,
+  expiresIn: SignOptions['expiresIn'] = getJwtExpiresIn()
+): string {
+  const jti = crypto.randomUUID();
   return jwt.sign(
     {
       sub: user.id,
+      jti,
       username: user.username,
       displayName: user.displayName,
       role: user.role,
       facilityId: user.facilityId,
     },
     getJwtSecret(),
-    { expiresIn: '12h' }
+    { expiresIn }
   );
 }
 
-export function verifyAuthToken(token: string): AuthUser | null {
+export function verifyAuthTokenWithMeta(token: string): VerifiedTokenPayload | null {
   try {
     const decoded = jwt.verify(token, getJwtSecret()) as {
       sub: string;
+      jti?: string;
+      exp?: number;
       username: string;
       displayName: string;
       role: RoleId;
       facilityId: string | null;
     };
     return {
-      id: decoded.sub,
-      username: decoded.username,
-      displayName: decoded.displayName,
-      role: decoded.role,
-      facilityId: decoded.facilityId ?? null,
+      user: {
+        id: decoded.sub,
+        username: decoded.username,
+        displayName: decoded.displayName,
+        role: decoded.role,
+        facilityId: decoded.facilityId ?? null,
+      },
+      jti: decoded.jti ?? null,
+      exp: typeof decoded.exp === 'number' ? decoded.exp : null,
     };
   } catch {
     return null;
   }
 }
 
+export function verifyAuthToken(token: string): AuthUser | null {
+  return verifyAuthTokenWithMeta(token)?.user ?? null;
+}
+
 export function canPerformAction(role: RoleId, action: PermissionAction): boolean {
   return PERMISSION_MATRIX[action]?.includes(role) ?? false;
 }
 
+/**
+ * Tracks consecutive failed logins per username and enforces temporary account lockout.
+ */
+export interface LoginLockoutTracker {
+  checkLocked(username: string, nowMs?: number): { locked: boolean; retryAfterSec: number };
+  recordFailure(
+    username: string,
+    nowMs?: number
+  ): { locked: boolean; failures: number; retryAfterSec: number };
+  reset(username: string): void;
+}
+
+export function createLoginLockoutTracker(options?: {
+  maxFailures?: number;
+  lockoutMs?: number;
+}): LoginLockoutTracker {
+  const maxFailures = options?.maxFailures ?? 5;
+  const lockoutMs = options?.lockoutMs ?? 5 * 60 * 1000;
+  const state = new Map<string, { failures: number; lockedUntil: number }>();
+
+  const normalize = (u: string) => u.trim().toLowerCase();
+
+  return {
+    checkLocked(username: string, nowMs = Date.now()) {
+      const key = normalize(username);
+      const entry = state.get(key);
+      if (!entry) return { locked: false, retryAfterSec: 0 };
+      if (entry.lockedUntil > nowMs) {
+        return {
+          locked: true,
+          retryAfterSec: Math.max(1, Math.ceil((entry.lockedUntil - nowMs) / 1000)),
+        };
+      }
+      if (entry.lockedUntil > 0 && entry.lockedUntil <= nowMs) {
+        state.delete(key);
+      }
+      return { locked: false, retryAfterSec: 0 };
+    },
+
+    recordFailure(username: string, nowMs = Date.now()) {
+      const key = normalize(username);
+      const existing = state.get(key);
+      const nextFailures = (existing?.failures ?? 0) + 1;
+      if (nextFailures >= maxFailures) {
+        const lockedUntil = nowMs + lockoutMs;
+        state.set(key, { failures: nextFailures, lockedUntil });
+        return {
+          locked: true,
+          failures: nextFailures,
+          retryAfterSec: Math.max(1, Math.ceil(lockoutMs / 1000)),
+        };
+      }
+      state.set(key, { failures: nextFailures, lockedUntil: 0 });
+      return { locked: false, failures: nextFailures, retryAfterSec: 0 };
+    },
+
+    reset(username: string) {
+      state.delete(normalize(username));
+    },
+  };
+}
+
 export interface AuthenticatedRequest extends Request {
   user?: AuthUser;
+  authJti?: string | null;
+  authExp?: number | null;
 }
 
 export function authenticateRequest(
@@ -171,12 +263,19 @@ export function authenticateRequest(
     return;
   }
   const token = authHeader.slice('Bearer '.length).trim();
-  const user = verifyAuthToken(token);
-  if (!user) {
+  const verified = verifyAuthTokenWithMeta(token);
+  if (!verified) {
     res.status(401).json({ error: 'Invalid or expired session token.' });
     return;
   }
-  req.user = user;
+  const db = req.app?.locals?.db as Database.Database | undefined;
+  if (db && verified.jti && isTokenRevoked(db, verified.jti)) {
+    res.status(401).json({ error: 'Session token has been revoked. Please sign in again.' });
+    return;
+  }
+  req.user = verified.user;
+  req.authJti = verified.jti;
+  req.authExp = verified.exp;
   next();
 }
 

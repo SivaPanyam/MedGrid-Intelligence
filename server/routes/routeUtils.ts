@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import type Database from 'better-sqlite3';
 import { DEFAULT_GOVERNANCE_DIRECTORY } from '../../src/config/constants';
 import { SEED_SUPPLIERS, SEED_TRANSPORT_ROUTES } from '../../src/data/seedNetwork';
@@ -11,7 +12,7 @@ export function nowStamp(): string {
 }
 
 export function makeId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  return `${prefix}-${crypto.randomUUID()}`;
 }
 
 export function createComputeEngine(db: Database.Database) {

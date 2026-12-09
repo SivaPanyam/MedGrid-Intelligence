@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" role="img" aria-labelledby="title desc">
+  <title id="title">MedGrid Intelligence Network Action Center Preview</title>
+  <desc id="desc">Clinical light-mode dashboard showing KPI summary cards, Top-5 Priority Actions featuring Medicine X Insulin Glargine 20-unit redistribution, and facility network risk heatmap.</desc>
+  <rect width="1120" height="620" fill="#f8fafc" rx="12" />
+  <!-- Sidebar -->
+  <rect x="0" y="0" width="230" height="620" fill="#ffffff" stroke="#e2e8f0" />
+  <rect x="20" y="20" width="32" height="32" rx="8" fill="#0f766e" />
+  <path d="M36 28v16M28 36h16" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+  <text x="62" y="34" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">MedGrid</text>
+  <text x="62" y="48" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#475569">Supply Intelligence</text>
+  <!-- Nav Items -->
+  <rect x="14" y="76" width="202" height="34" rx="6" fill="#f0fdfa" stroke="#99f6e4" />
+  <text x="28" y="97" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#115e59">Network Overview</text>
+  <text x="28" y="132" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#475569">Shortage &amp; Forecast</text>
+  <text x="28" y="162" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#475569">Expiry &amp; Transfers</text>
+  <text x="28" y="192" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#475569">Procurement</text>
+  <text x="28" y="222" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#475569">Inventory &amp; Clinical</text>
+  <text x="28" y="252" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#475569">Data Quality &amp; Offline</text>
+  <text x="28" y="282" font-family="Inter, system-ui, sans-serif" font-size="12" fill="#475569">District ROI &amp; Governance</text>
+  <!-- Role badge -->
+  <rect x="14" y="530" width="202" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="24" y="550" font-family="Inter, system-ui, sans-serif" font-size="10" font-weight="600" fill="#475569">ACTIVE RBAC ROLE</text>
+  <text x="24" y="570" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="700" fill="#0f172a">Donor Facility Manager</text>
+  <text x="24" y="586" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#0f766e">JWT 2h · Tier 1 Authorized</text>
+
+  <!-- Header -->
+  <rect x="230" y="0" width="890" height="56" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="256" y="33" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0f172a">Mysuru–Mandya District Network / Network Overview</text>
+  <rect x="960" y="14" width="136" height="28" rx="6" fill="#0f766e" />
+  <text x="980" y="32" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#ffffff">5-Min Demo Guide</text>
+
+  <!-- KPI Cards -->
+  <g transform="translate(256, 76)">
+    <rect width="196" height="84" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+    <text x="14" y="24" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">Tier 1 Critical Stockouts</text>
+    <text x="14" y="54" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="700" fill="#b91c1c">2 Alerts</text>
+    <text x="14" y="72" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#64748b">Med X at Fac A (2.7d cover)</text>
+
+    <rect x="212" width="196" height="84" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+    <text x="226" y="24" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">Expiry Value At Risk</text>
+    <text x="226" y="54" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="700" fill="#b45309">₹1.84L</text>
+    <text x="226" y="72" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#64748b">FEFO-rescued via transfers</text>
+
+    <rect x="424" width="196" height="84" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+    <text x="438" y="24" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">Active Proposals</text>
+    <text x="438" y="54" font-family="Inter, system-ui, sans-serif" font-size="24" font-weight="700" fill="#0f766e">8 Ready</text>
+    <text x="438" y="72" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#64748b">Constraint &amp; donor-lock checked</text>
+
+    <rect x="636" width="204" height="84" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+    <text x="650" y="24" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">SHA-256 Audit Ledger</text>
+    <text x="650" y="54" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="700" fill="#0f766e">Verified</text>
+    <text x="650" y="72" font-family="Inter, system-ui, sans-serif" font-size="10" fill="#64748b">SQLite WAL · Zero breaks</text>
+  </g>
+
+  <!-- Top-5 Priority Actions -->
+  <rect x="256" y="180" width="530" height="416" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="274" y="208" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Top-5 Priority Actions (Ranked by Clinical Urgency)</text>
+
+  <!-- Action Card 1: Medicine X -->
+  <rect x="274" y="226" width="494" height="104" rx="8" fill="#fef2f2" stroke="#fca5a5" />
+  <text x="290" y="248" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#991b1b">TIER 1 · 4H FAST TRACK · SCORE 96</text>
+  <text x="290" y="268" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Transfer 20 units Insulin Glargine (Med X)</text>
+  <text x="290" y="286" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#334155">Mandya Taluk Hospital → District General Hospital · Cold-chain shuttle</text>
+  <text x="290" y="306" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#0f766e">Donor Safety Lock PASS (13.1d post-transfer) · Est. Savings ₹4,400</text>
+  <rect x="658" y="246" width="96" height="28" rx="6" fill="#0f766e" />
+  <text x="674" y="264" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="600" fill="#ffffff">Review Why</text>
+
+  <!-- Action Card 2 -->
+  <rect x="274" y="344" width="494" height="74" rx="8" fill="#fffbeb" stroke="#fcd34d" />
+  <text x="290" y="366" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#92400e">TIER 1 · HYBRID OUTBREAK RESPONSE · SCORE 89</text>
+  <text x="290" y="386" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0f172a">Transfer 10 units + Procure 25 units Ceftriaxone IV (Med Y)</text>
+  <text x="290" y="404" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">MOQ-consolidated residual procurement after network surplus sweep</text>
+
+  <!-- Action Card 3 -->
+  <rect x="274" y="432" width="494" height="74" rx="8" fill="#f8fafc" stroke="#cbd5e1" />
+  <text x="290" y="454" font-family="Inter, system-ui, sans-serif" font-size="11" font-weight="700" fill="#0f766e">FEFO EXPIRY PREVENTION · SCORE 82</text>
+  <text x="290" y="474" font-family="Inter, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0f172a">Absorb 35 units Amoxicillin-Clavulanate before 28-day expiry</text>
+  <text x="290" y="492" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">Reallocated from Nanjangud CHC to High-Demand OPD Clinic</text>
+
+  <!-- Action Card 4 -->
+  <rect x="274" y="520" width="494" height="60" rx="8" fill="#f8fafc" stroke="#e2e8f0" />
+  <text x="290" y="544" font-family="Inter, system-ui, sans-serif" font-size="12" font-weight="600" fill="#0f172a">Physical Count Verification Requested — Hunsur PHC (Confidence 64%)</text>
+  <text x="290" y="564" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">Confidence-gated recommendation awaiting barcode/cycle-count confirmation</text>
+
+  <!-- Right Panel: Network Heatmap -->
+  <rect x="802" y="180" width="294" height="416" rx="10" fill="#ffffff" stroke="#e2e8f0" />
+  <text x="820" y="208" font-family="Inter, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Facility Cover Heatmap</text>
+  <text x="820" y="226" font-family="Inter, system-ui, sans-serif" font-size="11" fill="#475569">Days of cover across 5 facilities</text>
+
+  <g transform="translate(820, 246)" font-family="Inter, system-ui, sans-serif" font-size="11">
+    <text x="0" y="16" font-weight="600" fill="#334155">District General (A)</text>
+    <rect x="148" y="2" width="32" height="22" rx="4" fill="#dc2626" /><text x="155" y="17" fill="#fff" font-weight="700">2.7</text>
+    <rect x="186" y="2" width="32" height="22" rx="4" fill="#d97706" /><text x="195" y="17" fill="#fff" font-weight="700">8.1</text>
+    <rect x="224" y="2" width="32" height="22" rx="4" fill="#0d9488" /><text x="231" y="17" fill="#fff" font-weight="700">19</text>
+
+    <text x="0" y="54" font-weight="600" fill="#334155">Mandya Taluk (B)</text>
+    <rect x="148" y="40" width="32" height="22" rx="4" fill="#2563eb" /><text x="156" y="55" fill="#fff" font-weight="700">50</text>
+    <rect x="186" y="40" width="32" height="22" rx="4" fill="#0d9488" /><text x="194" y="55" fill="#fff" font-weight="700">24</text>
+    <rect x="224" y="40" width="32" height="22" rx="4" fill="#0d9488" /><text x="231" y="55" fill="#fff" font-weight="700">21</text>
+
+    <text x="0" y="92" font-weight="600" fill="#334155">Nanjangud CHC (C)</text>
+    <rect x="148" y="78" width="32" height="22" rx="4" fill="#0d9488" /><text x="156" y="93" fill="#fff" font-weight="700">16</text>
+    <rect x="186" y="78" width="32" height="22" rx="4" fill="#dc2626" /><text x="193" y="93" fill="#fff" font-weight="700">3.4</text>
+    <rect x="224" y="78" width="32" height="22" rx="4" fill="#d97706" /><text x="232" y="93" fill="#fff" font-weight="700">9.5</text>
+
+    <text x="0" y="130" font-weight="600" fill="#334155">Hunsur PHC (D)</text>
+    <rect x="148" y="116" width="32" height="22" rx="4" fill="#0d9488" /><text x="156" y="131" fill="#fff" font-weight="700">18</text>
+    <rect x="186" y="116" width="32" height="22" rx="4" fill="#0d9488" /><text x="194" y="131" fill="#fff" font-weight="700">22</text>
+    <rect x="224" y="116" width="32" height="22" rx="4" fill="#2563eb" /><text x="231" y="131" fill="#fff" font-weight="700">42</text>
+
+    <text x="0" y="168" font-weight="600" fill="#334155">K.R. Nagar PHC (E)</text>
+    <rect x="148" y="154" width="32" height="22" rx="4" fill="#0d9488" /><text x="156" y="169" fill="#fff" font-weight="700">14</text>
+    <rect x="186" y="154" width="32" height="22" rx="4" fill="#0d9488" /><text x="194" y="169" fill="#fff" font-weight="700">17</text>
+    <rect x="224" y="154" width="32" height="22" rx="4" fill="#0d9488" /><text x="231" y="169" fill="#fff" font-weight="700">15</text>
+  </g>
+</svg>
