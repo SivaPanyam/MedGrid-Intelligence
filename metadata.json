@@ -1,0 +1,8 @@
+{
+  "name": "MedGrid Supply Intelligence",
+  "description": "AI-powered medicine supply intelligence platform for predictive stockout prevention, FEFO expiry reduction, constraint-aware redistribution, residual procurement planning, and human-approved clinical governance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
