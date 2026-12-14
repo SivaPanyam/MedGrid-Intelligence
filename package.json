@@ -30,7 +30,7 @@
     "db:seed": "tsx server/db/seed.ts"
   },
   "dependencies": {
-    "@google/genai": "^3.8.0",
+    "@google/genai": "^3.9.0",
     "better-sqlite3": "^13.2.0",
     "cors": "^2.8.6",
     "dotenv": "^17.2.3",
